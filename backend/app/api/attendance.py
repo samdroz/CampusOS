@@ -2,21 +2,26 @@ from fastapi import APIRouter, Depends, HTTPException, status, Query
 from sqlalchemy.orm import Session
 from typing import List, Optional
 from backend.app.core.database import get_db
+from backend.app.core.security import verify_csrf_protection
 from backend.app.models.models import AttendanceRecord, Subject
 from backend.app.schemas.schemas import (
     AttendanceRecordCreate, AttendanceRecordUpdate, AttendanceRecordOut,
-    OverallAttendanceSummary, SubjectAttendanceStats
+    AttendanceSimulationOut, AttendanceSimulationRequest, OverallAttendanceSummary,
 )
 from backend.app.services.attendance_service import (
-    get_overall_attendance_summary, calculate_subject_attendance, get_warning_threshold
+    get_overall_attendance_summary,
+    simulate_attendance_projection,
 )
+from backend.app.services.semester_service import ensure_subject_writable, resolve_semester
 
 router = APIRouter(prefix="/attendance", tags=["Attendance"])
+
 
 def att_to_out(r: AttendanceRecord) -> AttendanceRecordOut:
     return AttendanceRecordOut(
         id=r.id,
         subject_id=r.subject_id,
+        semester_id=r.subject.semester_id if r.subject else None,
         date=r.date,
         status=r.status,
         session_name=r.session_name,
@@ -27,15 +32,21 @@ def att_to_out(r: AttendanceRecord) -> AttendanceRecordOut:
         subject_color=r.subject.color if r.subject else "#6366F1",
     )
 
+
 @router.get("", response_model=List[AttendanceRecordOut])
 def get_attendance(
+    semester_id: Optional[int] = Query(None),
     subject_id: Optional[int] = None,
     status_filter: Optional[str] = Query(None, alias="status"),
     date_from: Optional[str] = None,
     date_to: Optional[str] = None,
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db),
 ):
-    query = db.query(AttendanceRecord).join(Subject)
+    sem = resolve_semester(db, semester_id, create_if_missing=False)
+    if not sem:
+        return []
+
+    query = db.query(AttendanceRecord).join(Subject).filter(Subject.semester_id == sem.id)
 
     if subject_id:
         query = query.filter(AttendanceRecord.subject_id == subject_id)
@@ -49,19 +60,33 @@ def get_attendance(
     records = query.order_by(AttendanceRecord.date.desc(), AttendanceRecord.id.desc()).all()
     return [att_to_out(r) for r in records]
 
-@router.get("/summary", response_model=OverallAttendanceSummary)
-def get_summary(db: Session = Depends(get_db)):
-    return get_overall_attendance_summary(db)
 
-@router.post("", response_model=AttendanceRecordOut, status_code=status.HTTP_201_CREATED)
+@router.get("/summary", response_model=OverallAttendanceSummary)
+def get_summary(
+    semester_id: Optional[int] = Query(None),
+    db: Session = Depends(get_db),
+):
+    return get_overall_attendance_summary(db, semester_id=semester_id)
+
+
+@router.post("/simulate", response_model=AttendanceSimulationOut, dependencies=[Depends(verify_csrf_protection)])
+def simulate_attendance(
+    data: AttendanceSimulationRequest,
+    db: Session = Depends(get_db),
+):
+    return simulate_attendance_projection(db, data)
+
+
+@router.post("", response_model=AttendanceRecordOut, status_code=status.HTTP_201_CREATED, dependencies=[Depends(verify_csrf_protection)])
 def record_attendance(data: AttendanceRecordCreate, db: Session = Depends(get_db)):
     subject = db.query(Subject).filter(Subject.id == data.subject_id).first()
     if not subject:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Subject not found")
 
+    ensure_subject_writable(db, subject)
+
     session_name_clean = data.session_name.strip() if data.session_name else "Regular Class"
 
-    # Duplicate check for same subject, date, and session_name
     existing = db.query(AttendanceRecord).filter(
         AttendanceRecord.subject_id == data.subject_id,
         AttendanceRecord.date == data.date,
@@ -86,24 +111,31 @@ def record_attendance(data: AttendanceRecordCreate, db: Session = Depends(get_db
     db.refresh(record)
     return att_to_out(record)
 
+
 @router.get("/{record_id}", response_model=AttendanceRecordOut)
-def get_attendance_record(record_id: int, db: Session = Depends(get_db)):
+def get_attendance_record(
+    record_id: int,
+    semester_id: Optional[int] = Query(None),
+    db: Session = Depends(get_db),
+):
     record = db.query(AttendanceRecord).filter(AttendanceRecord.id == record_id).first()
-    if not record:
+    if not record or (semester_id is not None and record.subject and record.subject.semester_id != semester_id):
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Attendance record not found")
     return att_to_out(record)
 
-@router.put("/{record_id}", response_model=AttendanceRecordOut)
+
+@router.put("/{record_id}", response_model=AttendanceRecordOut, dependencies=[Depends(verify_csrf_protection)])
 def update_attendance_record(record_id: int, data: AttendanceRecordUpdate, db: Session = Depends(get_db)):
     record = db.query(AttendanceRecord).filter(AttendanceRecord.id == record_id).first()
-    if not record:
+    if not record or not record.subject:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Attendance record not found")
+
+    ensure_subject_writable(db, record.subject)
 
     if data.status is not None:
         record.status = data.status
     if data.session_name is not None:
         session_name_clean = data.session_name.strip()
-        # Verify duplicate with new name
         existing = db.query(AttendanceRecord).filter(
             AttendanceRecord.subject_id == record.subject_id,
             AttendanceRecord.date == record.date,
@@ -113,7 +145,7 @@ def update_attendance_record(record_id: int, data: AttendanceRecordUpdate, db: S
         if existing:
             raise HTTPException(
                 status_code=status.HTTP_409_CONFLICT,
-                detail=f"Another record already exists for this subject, date, and session name.",
+                detail="Another record already exists for this subject, date, and session name.",
             )
         record.session_name = session_name_clean
 
@@ -124,11 +156,13 @@ def update_attendance_record(record_id: int, data: AttendanceRecordUpdate, db: S
     db.refresh(record)
     return att_to_out(record)
 
-@router.delete("/{record_id}", status_code=status.HTTP_204_NO_CONTENT)
+
+@router.delete("/{record_id}", status_code=status.HTTP_204_NO_CONTENT, dependencies=[Depends(verify_csrf_protection)])
 def delete_attendance_record(record_id: int, db: Session = Depends(get_db)):
     record = db.query(AttendanceRecord).filter(AttendanceRecord.id == record_id).first()
-    if not record:
+    if not record or not record.subject:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Attendance record not found")
+    ensure_subject_writable(db, record.subject)
     db.delete(record)
     db.commit()
     return None

@@ -21,6 +21,7 @@ interface AssignmentsPageProps {
   assignments: Assignment[];
   subjects: Subject[];
   loading: boolean;
+  isReadOnly?: boolean;
   onCreateAssignment: (data: Partial<Assignment>) => Promise<void>;
   onUpdateAssignment: (id: number, data: Partial<Assignment>) => Promise<void>;
   onDeleteAssignment: (id: number) => Promise<void>;
@@ -30,6 +31,7 @@ export const AssignmentsPage: React.FC<AssignmentsPageProps> = ({
   assignments,
   subjects,
   loading,
+  isReadOnly = false,
   onCreateAssignment,
   onUpdateAssignment,
   onDeleteAssignment,
@@ -152,7 +154,7 @@ export const AssignmentsPage: React.FC<AssignmentsPageProps> = ({
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <h2 className="text-xl sm:text-2xl font-bold text-txt-primary tracking-tight">
+          <h2 className="text-xl sm:text-2xl font-medium text-txt-primary tracking-tight">
             Assignments
           </h2>
           <p className="text-xs sm:text-sm text-txt-secondary mt-1">
@@ -161,25 +163,27 @@ export const AssignmentsPage: React.FC<AssignmentsPageProps> = ({
         </div>
         <button
           onClick={openCreateModal}
-          className="inline-flex items-center space-x-1.5 px-3.5 py-1.5 text-xs sm:text-sm font-semibold text-white bg-accent hover:bg-accent-hover rounded-xl transition-all shadow-sm self-start sm:self-auto"
+          disabled={isReadOnly}
+          title={isReadOnly ? 'Archived semester is read-only' : undefined}
+          className="inline-flex items-center space-x-1.5 px-3 py-1.5 text-xs font-medium text-white bg-accent hover:bg-accent-hover rounded-lg transition-colors self-start sm:self-auto disabled:opacity-40 disabled:cursor-not-allowed"
         >
-          <Plus className="w-4 h-4" />
+          <Plus className="w-3.5 h-3.5" />
           <span>New Assignment</span>
         </button>
       </div>
 
-      {/* Overdue Warning Alert Bar - Noticeable but restrained */}
+      {/* Overdue Warning Alert Bar */}
       {overdueCount > 0 && (
-        <div className="p-3.5 rounded-xl bg-semantic-danger/10 border border-semantic-danger/25 flex items-center justify-between text-xs sm:text-sm text-semantic-danger">
+        <div className="p-3.5 rounded-xl bg-semantic-danger-subtle border border-semantic-danger/20 flex items-center justify-between text-xs text-semantic-danger">
           <div className="flex items-center space-x-2">
             <AlertTriangle className="w-4 h-4 shrink-0" />
-            <span className="font-medium">
-              You have {overdueCount} overdue assignment{overdueCount > 1 ? 's' : ''}.
+            <span>
+              You have {overdueCount} overdue assignment{overdueCount > 1 ? 's' : ''}
             </span>
           </div>
           <button
             onClick={() => setStatusFilter('todo')}
-            className="text-xs underline font-semibold hover:opacity-80"
+            className="text-xs underline font-medium hover:opacity-80"
           >
             Show Pending
           </button>
@@ -187,7 +191,7 @@ export const AssignmentsPage: React.FC<AssignmentsPageProps> = ({
       )}
 
       {/* Filter and Search Bar */}
-      <div className="app-panel rounded-2xl p-3 flex flex-col md:flex-row md:items-center justify-between gap-3">
+      <div className="app-panel rounded-xl p-3 flex flex-col md:flex-row md:items-center justify-between gap-3">
         {/* Search */}
         <div className="relative flex-1 max-w-sm">
           <Search className="w-4 h-4 text-txt-muted absolute left-3 top-1/2 -translate-y-1/2" />
@@ -196,22 +200,22 @@ export const AssignmentsPage: React.FC<AssignmentsPageProps> = ({
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             placeholder="Search assignments..."
-            className="w-full pl-9 pr-3 py-1.5 text-xs sm:text-sm bg-surface-elevated border border-border-default rounded-xl text-txt-primary placeholder-txt-muted focus:outline-none focus:border-accent"
+            className="w-full pl-9 pr-3 py-1.5 text-xs app-input rounded-lg text-txt-primary placeholder-txt-muted focus:outline-none"
           />
         </div>
 
         {/* Dropdowns */}
         <div className="flex flex-wrap items-center gap-2">
           {/* Status Tabs */}
-          <div className="bg-surface-elevated border border-border-subtle p-0.5 rounded-xl flex items-center text-xs">
+          <div className="bg-surface-elevated border border-border-subtle p-0.5 rounded-lg flex items-center text-xs">
             {['all', 'todo', 'in_progress', 'completed'].map((st) => (
               <button
                 key={st}
                 onClick={() => setStatusFilter(st)}
-                className={`px-2.5 py-1 rounded-lg capitalize font-medium transition-all ${
+                className={`px-2.5 py-1 rounded-md capitalize text-xs transition-colors ${
                   statusFilter === st
-                    ? 'bg-accent text-white shadow-sm'
-                    : 'text-txt-secondary hover:text-txt-primary'
+                    ? 'bg-surface text-txt-primary shadow-xs border border-border-subtle font-medium'
+                    : 'text-txt-secondary hover:text-txt-primary font-normal'
                 }`}
               >
                 {st.replace('_', ' ')}
@@ -223,7 +227,7 @@ export const AssignmentsPage: React.FC<AssignmentsPageProps> = ({
           <select
             value={subjectFilter}
             onChange={(e) => setSubjectFilter(e.target.value)}
-            className="px-2.5 py-1.5 text-xs bg-surface-elevated border border-border-default rounded-xl text-txt-secondary focus:outline-none focus:border-accent"
+            className="px-2.5 py-1 text-xs app-input rounded-lg text-txt-secondary focus:outline-none"
           >
             <option value="all">All Courses</option>
             {subjects.map((sub) => (
@@ -237,7 +241,7 @@ export const AssignmentsPage: React.FC<AssignmentsPageProps> = ({
           <select
             value={priorityFilter}
             onChange={(e) => setPriorityFilter(e.target.value)}
-            className="px-2.5 py-1.5 text-xs bg-surface-elevated border border-border-default rounded-xl text-txt-secondary focus:outline-none focus:border-accent"
+            className="px-2.5 py-1 text-xs app-input rounded-lg text-txt-secondary focus:outline-none capitalize"
           >
             <option value="all">All Priorities</option>
             <option value="urgent">Urgent</option>
@@ -252,9 +256,9 @@ export const AssignmentsPage: React.FC<AssignmentsPageProps> = ({
             <select
               value={sortBy}
               onChange={(e) => setSortBy(e.target.value as any)}
-              className="bg-transparent text-txt-secondary focus:outline-none font-medium"
+              className="bg-transparent text-txt-secondary focus:outline-none text-xs"
             >
-              <option value="due_date" className="bg-surface text-txt-primary">Due Date</option>
+              <option value="due_date" className="bg-surface text-txt-primary">Due date</option>
               <option value="priority" className="bg-surface text-txt-primary">Priority</option>
               <option value="created_at" className="bg-surface text-txt-primary">Created</option>
             </select>
@@ -264,7 +268,7 @@ export const AssignmentsPage: React.FC<AssignmentsPageProps> = ({
 
       {/* Assignment Items List */}
       {loading && assignments.length === 0 ? (
-        <AcademicLoader module="assignments" message="Checking pending assignments & due dates..." />
+        <AcademicLoader module="assignments" message="Checking assignments and due dates..." />
       ) : filtered.length === 0 ? (
         <EmptyState
           icon={CheckSquare}
@@ -274,60 +278,62 @@ export const AssignmentsPage: React.FC<AssignmentsPageProps> = ({
               ? 'No assignments match your current filter parameters.'
               : 'You have no active assignments recorded.'
           }
-          actionText={statusFilter === 'all' && !search ? 'Create First Assignment' : undefined}
-          onAction={openCreateModal}
+          actionText={statusFilter === 'all' && !search && !isReadOnly ? 'Create First Assignment' : undefined}
+          onAction={statusFilter === 'all' && !search && !isReadOnly ? openCreateModal : undefined}
         />
       ) : (
-        <div className="space-y-2.5">
+        <div className="space-y-2">
           {filtered.map((item) => {
             const isCompleted = item.status === 'completed';
 
             let prioBadge = 'bg-surface-elevated text-txt-muted border-border-subtle';
-            if (item.priority === 'urgent') prioBadge = 'bg-semantic-danger/10 text-semantic-danger border-semantic-danger/20';
-            else if (item.priority === 'high') prioBadge = 'bg-semantic-warning/10 text-semantic-warning border-semantic-warning/20';
-            else if (item.priority === 'medium') prioBadge = 'bg-accent/10 text-accent border-accent/20';
+            if (item.priority === 'urgent') prioBadge = 'bg-semantic-danger-subtle text-semantic-danger border-semantic-danger/20';
+            else if (item.priority === 'high') prioBadge = 'bg-semantic-warning-subtle text-semantic-warning border-semantic-warning/20';
+            else if (item.priority === 'medium') prioBadge = 'bg-accent-subtle text-accent border-accent/20';
 
             return (
               <div
                 key={item.id}
-                className={`app-card p-3.5 rounded-2xl flex flex-col sm:flex-row sm:items-center justify-between gap-3 transition-all ${
+                className={`app-card p-3.5 rounded-xl flex flex-col sm:flex-row sm:items-center justify-between gap-3 transition-colors ${
                   item.is_overdue
-                    ? 'border-semantic-danger/35'
+                    ? 'border-semantic-danger/30'
                     : isCompleted
-                    ? 'opacity-65'
+                    ? 'opacity-60'
                     : ''
                 }`}
+                style={{ borderLeftWidth: 3, borderLeftColor: item.subject_color || 'var(--border-subtle)' }}
               >
                 <div className="flex items-start space-x-3 min-w-0">
                   {/* Status Toggle Button */}
                   <button
-                    onClick={() => handleToggleStatus(item)}
-                    className="mt-0.5 text-txt-muted hover:text-accent transition-colors shrink-0"
-                    title={`Status: ${item.status}. Click to cycle.`}
+                    onClick={() => !isReadOnly && handleToggleStatus(item)}
+                    disabled={isReadOnly}
+                    className="mt-0.5 text-txt-muted hover:text-accent transition-colors shrink-0 disabled:opacity-40 disabled:cursor-not-allowed"
+                    title={isReadOnly ? 'Archived semester is read-only' : `Status: ${item.status}. Click to cycle.`}
                   >
                     {isCompleted ? (
-                      <CheckCircle2 className="w-5 h-5 text-semantic-success" />
+                      <CheckCircle2 className="w-4 h-4 text-semantic-success" />
                     ) : item.status === 'in_progress' ? (
-                      <div className="w-5 h-5 rounded-full border-2 border-accent flex items-center justify-center">
-                        <div className="w-2 h-2 rounded-full bg-accent"></div>
+                      <div className="w-4 h-4 rounded-full border border-accent flex items-center justify-center">
+                        <div className="w-1.5 h-1.5 rounded-full bg-accent" />
                       </div>
                     ) : (
-                      <Circle className="w-5 h-5" />
+                      <Circle className="w-4 h-4" />
                     )}
                   </button>
 
                   <div className="min-w-0">
                     <div className="flex items-center space-x-2 flex-wrap gap-y-1">
                       <span
-                        className="font-mono text-xs font-semibold px-2 py-0.5 rounded-md"
+                        className="font-mono text-xs font-medium px-1.5 py-0.5 rounded"
                         style={{
-                          backgroundColor: `${item.subject_color || '#4F46E5'}15`,
-                          color: item.subject_color || '#4F46E5',
+                          backgroundColor: `${item.subject_color || '#2563eb'}12`,
+                          color: item.subject_color || '#2563eb',
                         }}
                       >
                         {item.subject_code}
                       </span>
-                      <h4 className={`text-sm font-semibold text-txt-primary truncate ${isCompleted ? 'line-through text-txt-muted' : ''}`}>
+                      <h4 className={`text-sm font-medium text-txt-primary truncate ${isCompleted ? 'line-through text-txt-muted' : ''}`}>
                         {item.title}
                       </h4>
                     </div>
@@ -338,7 +344,7 @@ export const AssignmentsPage: React.FC<AssignmentsPageProps> = ({
                       </p>
                     )}
 
-                    <div className="flex items-center space-x-3 mt-1.5 text-xs text-txt-secondary">
+                    <div className="flex items-center space-x-2.5 mt-1 text-xs text-txt-muted">
                       <span className={`flex items-center space-x-1 ${item.is_overdue ? 'text-semantic-danger font-medium' : ''}`}>
                         <Calendar className="w-3.5 h-3.5 text-txt-muted" />
                         <span>Due {item.due_date.slice(0, 10)}</span>
@@ -357,25 +363,27 @@ export const AssignmentsPage: React.FC<AssignmentsPageProps> = ({
 
                 <div className="flex items-center space-x-2 shrink-0 self-end sm:self-center">
                   {item.is_overdue && (
-                    <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-semantic-danger/10 text-semantic-danger border border-semantic-danger/20">
+                    <span className="text-[10px] font-normal px-2 py-0.5 rounded bg-semantic-danger-subtle text-semantic-danger border border-semantic-danger/20">
                       Overdue
                     </span>
                   )}
-                  <span className={`text-[10px] font-medium px-2 py-0.5 rounded-full border uppercase tracking-wider ${prioBadge}`}>
+                  <span className={`text-[10px] font-mono px-2 py-0.5 rounded border capitalize ${prioBadge}`}>
                     {item.priority}
                   </span>
 
                   <button
                     onClick={() => openEditModal(item)}
-                    className="p-1.5 text-txt-muted hover:text-txt-primary rounded-lg hover:bg-surface-elevated transition-colors"
-                    title="Edit Assignment"
+                    disabled={isReadOnly}
+                    className="p-1.5 text-txt-muted hover:text-txt-primary rounded-lg hover:bg-surface-elevated transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
+                    title={isReadOnly ? 'Archived semester is read-only' : 'Edit Assignment'}
                   >
                     <Edit2 className="w-3.5 h-3.5" />
                   </button>
                   <button
                     onClick={() => setDeleteTarget(item)}
-                    className="p-1.5 text-txt-muted hover:text-semantic-danger rounded-lg hover:bg-surface-elevated transition-colors"
-                    title="Delete Assignment"
+                    disabled={isReadOnly}
+                    className="p-1.5 text-txt-muted hover:text-semantic-danger rounded-lg hover:bg-surface-elevated transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
+                    title={isReadOnly ? 'Archived semester is read-only' : 'Delete Assignment'}
                   >
                     <Trash2 className="w-3.5 h-3.5" />
                   </button>
@@ -388,29 +396,29 @@ export const AssignmentsPage: React.FC<AssignmentsPageProps> = ({
 
       {/* Create / Edit Modal */}
       {isModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm animate-fadeIn">
-          <div className="bg-surface border border-border-default rounded-2xl max-w-lg w-full p-6 shadow-2xl animate-scaleIn">
-            <div className="flex items-center justify-between pb-4 border-b border-border-subtle">
-              <h3 className="text-base font-semibold text-txt-primary">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 animate-fadeIn">
+          <div className="bg-surface border border-border-default rounded-xl max-w-lg w-full p-5 shadow-xl animate-fadeIn">
+            <div className="flex items-center justify-between pb-3 border-b border-border-subtle">
+              <h3 className="text-sm font-medium text-txt-primary">
                 {editingAssignment ? 'Edit Assignment' : 'New Assignment'}
               </h3>
               <button
                 onClick={() => setIsModalOpen(false)}
-                className="text-txt-muted hover:text-txt-primary p-1 rounded-lg"
+                className="text-txt-muted hover:text-txt-primary p-1 rounded"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
 
             {formError && (
-              <div className="mt-4 p-3 rounded-xl bg-semantic-danger/10 border border-semantic-danger/20 text-xs text-semantic-danger">
+              <div className="mt-3 p-2.5 rounded-lg bg-semantic-danger-subtle text-xs text-semantic-danger">
                 {formError}
               </div>
             )}
 
-            <form onSubmit={handleSubmit} className="mt-4 space-y-4">
+            <form onSubmit={handleSubmit} className="mt-3 space-y-3">
               <div>
-                <label className="block text-xs font-medium text-txt-secondary mb-1">
+                <label className="block text-xs font-normal text-txt-secondary mb-1">
                   Assignment Title *
                 </label>
                 <input
@@ -419,20 +427,20 @@ export const AssignmentsPage: React.FC<AssignmentsPageProps> = ({
                   value={formData.title}
                   onChange={(e) => setFormData({ ...formData, title: e.target.value })}
                   placeholder="e.g. Lab 4: Kernel Memory Allocator"
-                  className="w-full px-3 py-2 text-xs sm:text-sm bg-surface-elevated border border-border-default rounded-xl text-txt-primary focus:outline-none focus:border-accent"
+                  className="w-full px-3 py-1.5 text-xs app-input rounded-lg"
                 />
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-xs font-medium text-txt-secondary mb-1">
+                  <label className="block text-xs font-normal text-txt-secondary mb-1">
                     Subject *
                   </label>
                   <select
                     required
                     value={formData.subject_id}
                     onChange={(e) => setFormData({ ...formData, subject_id: parseInt(e.target.value) })}
-                    className="w-full px-3 py-2 text-xs sm:text-sm bg-surface-elevated border border-border-default rounded-xl text-txt-primary focus:outline-none focus:border-accent"
+                    className="w-full px-3 py-1.5 text-xs app-input rounded-lg"
                   >
                     {subjects.map((sub) => (
                       <option key={sub.id} value={sub.id}>
@@ -442,7 +450,7 @@ export const AssignmentsPage: React.FC<AssignmentsPageProps> = ({
                   </select>
                 </div>
                 <div>
-                  <label className="block text-xs font-medium text-txt-secondary mb-1">
+                  <label className="block text-xs font-normal text-txt-secondary mb-1">
                     Due Date *
                   </label>
                   <input
@@ -450,20 +458,20 @@ export const AssignmentsPage: React.FC<AssignmentsPageProps> = ({
                     required
                     value={formData.due_date}
                     onChange={(e) => setFormData({ ...formData, due_date: e.target.value })}
-                    className="w-full px-3 py-2 text-xs sm:text-sm bg-surface-elevated border border-border-default rounded-xl text-txt-primary focus:outline-none focus:border-accent"
+                    className="w-full px-3 py-1.5 text-xs app-input rounded-lg font-mono"
                   />
                 </div>
               </div>
 
-              <div className="grid grid-cols-2 gap-4">
+              <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-xs font-medium text-txt-secondary mb-1">
+                  <label className="block text-xs font-normal text-txt-secondary mb-1">
                     Priority
                   </label>
                   <select
                     value={formData.priority}
                     onChange={(e) => setFormData({ ...formData, priority: e.target.value as Priority })}
-                    className="w-full px-3 py-2 text-xs sm:text-sm bg-surface-elevated border border-border-default rounded-xl text-txt-primary focus:outline-none focus:border-accent"
+                    className="w-full px-3 py-1.5 text-xs app-input rounded-lg capitalize"
                   >
                     <option value="low">Low</option>
                     <option value="medium">Medium</option>
@@ -472,13 +480,13 @@ export const AssignmentsPage: React.FC<AssignmentsPageProps> = ({
                   </select>
                 </div>
                 <div>
-                  <label className="block text-xs font-medium text-txt-secondary mb-1">
+                  <label className="block text-xs font-normal text-txt-secondary mb-1">
                     Status
                   </label>
                   <select
                     value={formData.status}
                     onChange={(e) => setFormData({ ...formData, status: e.target.value as AssignmentStatus })}
-                    className="w-full px-3 py-2 text-xs sm:text-sm bg-surface-elevated border border-border-default rounded-xl text-txt-primary focus:outline-none focus:border-accent"
+                    className="w-full px-3 py-1.5 text-xs app-input rounded-lg capitalize"
                   >
                     <option value="todo">To Do</option>
                     <option value="in_progress">In Progress</option>
@@ -488,7 +496,7 @@ export const AssignmentsPage: React.FC<AssignmentsPageProps> = ({
               </div>
 
               <div>
-                <label className="block text-xs font-medium text-txt-secondary mb-1">
+                <label className="block text-xs font-normal text-txt-secondary mb-1">
                   Description / Instructions
                 </label>
                 <textarea
@@ -496,22 +504,22 @@ export const AssignmentsPage: React.FC<AssignmentsPageProps> = ({
                   value={formData.description}
                   onChange={(e) => setFormData({ ...formData, description: e.target.value })}
                   placeholder="Submission portal link, rubric details, team members..."
-                  className="w-full px-3 py-2 text-xs sm:text-sm bg-surface-elevated border border-border-default rounded-xl text-txt-primary focus:outline-none focus:border-accent"
+                  className="w-full px-3 py-1.5 text-xs app-input rounded-lg"
                 />
               </div>
 
-              <div className="pt-3 border-t border-border-subtle flex items-center justify-end space-x-3">
+              <div className="pt-2 border-t border-border-subtle flex items-center justify-end space-x-2">
                 <button
                   type="button"
                   onClick={() => setIsModalOpen(false)}
-                  className="px-4 py-2 text-xs font-medium text-txt-secondary hover:text-txt-primary bg-surface-elevated border border-border-subtle rounded-xl"
+                  className="px-3 py-1.5 text-xs font-normal text-txt-primary bg-surface-elevated rounded-lg"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
                   disabled={submitting}
-                  className="px-4 py-2 text-xs font-semibold text-white bg-accent hover:bg-accent-hover rounded-xl shadow-sm transition-all disabled:opacity-50"
+                  className="px-3.5 py-1.5 text-xs font-medium text-white bg-accent hover:bg-accent-hover rounded-lg transition-colors disabled:opacity-50"
                 >
                   {submitting ? 'Saving...' : editingAssignment ? 'Save Changes' : 'Create Assignment'}
                 </button>

@@ -1,15 +1,16 @@
-from datetime import datetime, date
-from typing import List, Optional
+from datetime import datetime
+from typing import Optional
 from sqlalchemy.orm import Session
 from backend.app.models.models import (
-    Subject, ClassSession, Assignment, Exam, AttendanceRecord, Note, Setting, StudentProfile
+    Subject, ClassSession, Assignment, Exam, Note, Setting, StudentProfile
 )
 from backend.app.schemas.schemas import (
-    DashboardOverview, AssignmentOut, ExamOut, NoteOut, ClassSessionOut,
-    SubjectAttendanceStats, NextClassInfo
+    DashboardOverview, AssignmentOut, ExamOut, NoteOut, ClassSessionOut
 )
-from backend.app.services.attendance_service import get_overall_attendance_summary
+from backend.app.services.attendance_service import get_overall_attendance_summary, get_warning_threshold
+from backend.app.services.semester_service import resolve_semester, semester_to_out
 from backend.app.services.timetable_service import get_next_upcoming_class
+
 
 def get_student_name(db: Session) -> str:
     profile = db.query(StudentProfile).first()
@@ -22,16 +23,44 @@ def get_student_name(db: Session) -> str:
     return setting.value.strip() if setting and setting.value and setting.value.strip() else ""
 
 
-def get_dashboard_data(db: Session) -> DashboardOverview:
+def get_dashboard_data(db: Session, semester_id: Optional[int] = None) -> DashboardOverview:
     now = datetime.now()
     today_str = now.strftime("%Y-%m-%d")
     current_weekday = now.weekday()
+    student_name = get_student_name(db)
+    threshold = get_warning_threshold(db)
 
-    # Subjects count
-    total_subjects = db.query(Subject).count()
+    sem = resolve_semester(db, semester_id, create_if_missing=False)
+    if not sem:
+        return DashboardOverview(
+            student_name=student_name,
+            semester=None,
+            pending_assignments_count=0,
+            overdue_assignments_count=0,
+            completed_assignments_count=0,
+            upcoming_exams_count=0,
+            total_subjects_count=0,
+            overall_attendance_percentage=None,
+            attendance_is_warning=False,
+            warning_threshold=threshold,
+            next_class=None,
+            today_sessions=[],
+            upcoming_deadlines=[],
+            upcoming_exams=[],
+            recent_notes=[],
+            subject_attendance=[],
+        )
 
-    # Assignments aggregation
-    assignments = db.query(Assignment).join(Subject).all()
+    # Subjects count for semester
+    total_subjects = db.query(Subject).filter(Subject.semester_id == sem.id).count()
+
+    # Assignments aggregation for semester
+    assignments = (
+        db.query(Assignment)
+        .join(Subject)
+        .filter(Subject.semester_id == sem.id)
+        .all()
+    )
     pending_count = 0
     overdue_count = 0
     completed_count = 0
@@ -53,6 +82,7 @@ def get_dashboard_data(db: Session) -> DashboardOverview:
                 AssignmentOut(
                     id=a.id,
                     subject_id=a.subject_id,
+                    semester_id=sem.id,
                     title=a.title,
                     description=a.description,
                     due_date=a.due_date,
@@ -68,12 +98,17 @@ def get_dashboard_data(db: Session) -> DashboardOverview:
                 )
             )
 
-    # Sort upcoming deadlines by due_date ascending
     upcoming_deadlines_list.sort(key=lambda x: x.due_date)
     upcoming_deadlines_top = upcoming_deadlines_list[:6]
 
-    # Exams aggregation
-    all_exams = db.query(Exam).join(Subject).order_by(Exam.exam_date.asc(), Exam.start_time.asc()).all()
+    # Exams aggregation for semester
+    all_exams = (
+        db.query(Exam)
+        .join(Subject)
+        .filter(Subject.semester_id == sem.id)
+        .order_by(Exam.exam_date.asc(), Exam.start_time.asc())
+        .all()
+    )
     upcoming_exams_list = []
     upcoming_count = 0
 
@@ -90,6 +125,7 @@ def get_dashboard_data(db: Session) -> DashboardOverview:
             ExamOut(
                 id=e.id,
                 subject_id=e.subject_id,
+                semester_id=sem.id,
                 title=e.title,
                 exam_date=e.exam_date,
                 start_time=e.start_time,
@@ -107,20 +143,22 @@ def get_dashboard_data(db: Session) -> DashboardOverview:
             )
         )
 
-    # Only include upcoming (not past) in the top upcoming list
     top_upcoming_exams = [ex for ex in upcoming_exams_list if not ex.is_past][:4]
 
-    # Attendance summary
-    att_summary = get_overall_attendance_summary(db)
+    # Attendance summary for semester
+    att_summary = get_overall_attendance_summary(db, semester_id=sem.id)
 
-    # Next class
-    next_class = get_next_upcoming_class(db, now)
+    # Next class for semester
+    next_class = get_next_upcoming_class(db, now, semester_id=sem.id)
 
-    # Today's timetable sessions
+    # Today's timetable sessions for semester
     today_sessions_db = (
         db.query(ClassSession)
         .join(Subject)
-        .filter(ClassSession.day_of_week == current_weekday)
+        .filter(
+            Subject.semester_id == sem.id,
+            ClassSession.day_of_week == current_weekday,
+        )
         .order_by(ClassSession.start_time.asc())
         .all()
     )
@@ -128,6 +166,7 @@ def get_dashboard_data(db: Session) -> DashboardOverview:
         ClassSessionOut(
             id=s.id,
             subject_id=s.subject_id,
+            semester_id=sem.id,
             day_of_week=s.day_of_week,
             start_time=s.start_time,
             end_time=s.end_time,
@@ -141,10 +180,11 @@ def get_dashboard_data(db: Session) -> DashboardOverview:
         for s in today_sessions_db
     ]
 
-    # Recent notes
+    # Recent notes for semester
     recent_notes_db = (
         db.query(Note)
         .outerjoin(Subject)
+        .filter(Note.semester_id == sem.id)
         .order_by(Note.updated_at.desc())
         .limit(4)
         .all()
@@ -152,6 +192,7 @@ def get_dashboard_data(db: Session) -> DashboardOverview:
     recent_notes = [
         NoteOut(
             id=n.id,
+            semester_id=n.semester_id,
             subject_id=n.subject_id,
             title=n.title,
             content=n.content,
@@ -167,7 +208,8 @@ def get_dashboard_data(db: Session) -> DashboardOverview:
     ]
 
     return DashboardOverview(
-        student_name=get_student_name(db),
+        student_name=student_name,
+        semester=semester_to_out(db, sem),
         pending_assignments_count=pending_count,
         overdue_assignments_count=overdue_count,
         completed_assignments_count=completed_count,

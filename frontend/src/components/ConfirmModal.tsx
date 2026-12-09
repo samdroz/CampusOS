@@ -34,14 +34,14 @@ export const ConfirmModal: React.FC<ConfirmModalProps> = ({
   if (!isOpen) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40 backdrop-blur-xs animate-fadeIn">
-      <div className="bg-surface border border-border-default rounded-xl max-w-md w-full p-5 shadow-2xl animate-scaleIn">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 animate-fadeIn">
+      <div className="bg-surface border border-border-default rounded-xl max-w-md w-full p-5 shadow-xl animate-fadeIn">
         <div className="flex items-start justify-between">
           <div className="flex items-center space-x-2.5">
             <div className={`p-2 rounded-lg ${isDanger ? 'bg-semantic-danger-subtle text-semantic-danger' : 'bg-accent-subtle text-accent'}`}>
               <AlertTriangle className="w-4 h-4" />
             </div>
-            <h3 className="text-sm font-semibold text-txt-primary">{title}</h3>
+            <h3 className="text-sm font-medium text-txt-primary">{title}</h3>
           </div>
           <button
             onClick={onCancel}
@@ -57,17 +57,17 @@ export const ConfirmModal: React.FC<ConfirmModalProps> = ({
           <button
             type="button"
             onClick={onCancel}
-            className="px-3.5 py-1.5 text-xs font-medium text-txt-primary bg-surface-elevated hover:bg-surface-hover border border-border-subtle rounded-lg transition-colors"
+            className="px-3 py-1.5 text-xs font-normal text-txt-primary bg-surface-elevated hover:bg-surface-hover border border-border-subtle rounded-lg transition-colors"
           >
             {cancelText}
           </button>
           <button
             type="button"
             onClick={onConfirm}
-            className={`px-3.5 py-1.5 text-xs font-semibold text-white rounded-lg transition-colors ${
+            className={`px-3 py-1.5 text-xs font-medium rounded-lg transition-colors ${
               isDanger
-                ? 'bg-semantic-danger hover:opacity-90'
-                : 'bg-accent hover:bg-accent-hover'
+                ? 'bg-semantic-danger text-white hover:opacity-90'
+                : 'bg-accent text-white hover:bg-accent-hover'
             }`}
           >
             {confirmText}

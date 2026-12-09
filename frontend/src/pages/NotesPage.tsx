@@ -21,6 +21,7 @@ interface NotesPageProps {
   notes: Note[];
   subjects: Subject[];
   loading: boolean;
+  isReadOnly?: boolean;
   onCreateNote: (data: Partial<Note>) => Promise<void>;
   onUpdateNote: (id: number, data: Partial<Note>) => Promise<void>;
   onDeleteNote: (id: number) => Promise<void>;
@@ -44,7 +45,7 @@ function renderSafeMarkdown(markdown: string) {
         elements.push(
           <pre
             key={`code-${index}`}
-            className="p-3 my-2 rounded-xl bg-surface-elevated border border-border-default font-mono text-xs text-accent overflow-x-auto"
+            className="p-3 my-2 rounded-lg bg-surface-elevated border border-border-default font-mono text-xs text-accent overflow-x-auto"
           >
             <code>{codeBuffer.join('\n')}</code>
           </pre>
@@ -64,14 +65,14 @@ function renderSafeMarkdown(markdown: string) {
 
     // Headers
     if (line.startsWith('# ')) {
-      elements.push(<h1 key={index} className="text-lg font-bold text-txt-primary mt-4 mb-2">{line.slice(2)}</h1>);
+      elements.push(<h1 key={index} className="text-base font-medium text-txt-primary mt-4 mb-2">{line.slice(2)}</h1>);
     } else if (line.startsWith('## ')) {
-      elements.push(<h2 key={index} className="text-base font-semibold text-txt-primary mt-3 mb-1.5">{line.slice(3)}</h2>);
+      elements.push(<h2 key={index} className="text-sm font-medium text-txt-primary mt-3 mb-1.5">{line.slice(3)}</h2>);
     } else if (line.startsWith('### ')) {
-      elements.push(<h3 key={index} className="text-sm font-semibold text-accent mt-2.5 mb-1">{line.slice(4)}</h3>);
+      elements.push(<h3 key={index} className="text-xs font-medium text-accent mt-2.5 mb-1">{line.slice(4)}</h3>);
     } else if (line.startsWith('> ')) {
       elements.push(
-        <blockquote key={index} className="border-l-2 border-accent pl-3 my-2 text-txt-secondary italic text-xs bg-surface-elevated/40 py-1 rounded-r-lg">
+        <blockquote key={index} className="border-l-2 border-accent pl-3 my-2 text-txt-secondary text-xs bg-surface-elevated/40 py-1 rounded-r-lg">
           {line.slice(2)}
         </blockquote>
       );
@@ -92,7 +93,7 @@ function renderSafeMarkdown(markdown: string) {
     elements.push(
       <pre
         key="code-unclosed"
-        className="p-3 my-2 rounded-xl bg-surface-elevated border border-border-default font-mono text-xs text-accent overflow-x-auto"
+        className="p-3 my-2 rounded-lg bg-surface-elevated border border-border-default font-mono text-xs text-accent overflow-x-auto"
       >
         <code>{codeBuffer.join('\n')}</code>
       </pre>
@@ -106,6 +107,7 @@ export const NotesPage: React.FC<NotesPageProps> = ({
   notes,
   subjects,
   loading,
+  isReadOnly = false,
   onCreateNote,
   onUpdateNote,
   onDeleteNote,
@@ -230,7 +232,7 @@ export const NotesPage: React.FC<NotesPageProps> = ({
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <h2 className="text-xl sm:text-2xl font-bold text-txt-primary tracking-tight">
+          <h2 className="text-xl sm:text-2xl font-medium text-txt-primary tracking-tight">
             Notes & Study Guides
           </h2>
           <p className="text-xs sm:text-sm text-txt-secondary mt-1">
@@ -242,14 +244,16 @@ export const NotesPage: React.FC<NotesPageProps> = ({
             setFormError('');
             setIsNewModalOpen(true);
           }}
-          className="inline-flex items-center space-x-1.5 px-3.5 py-1.5 text-xs sm:text-sm font-semibold text-white bg-accent hover:bg-accent-hover rounded-xl transition-all shadow-sm self-start sm:self-auto"
+          disabled={isReadOnly}
+          title={isReadOnly ? 'Archived semester is read-only' : undefined}
+          className="inline-flex items-center space-x-1.5 px-3 py-1.5 text-xs font-medium text-white bg-accent hover:bg-accent-hover rounded-lg transition-colors self-start sm:self-auto disabled:opacity-40 disabled:cursor-not-allowed"
         >
-          <Plus className="w-4 h-4" />
+          <Plus className="w-3.5 h-3.5" />
           <span>New Note</span>
         </button>
       </div>
 
-      {/* Main Split Layout: Notes List & Note Viewer/Editor */}
+      {/* Main Split Layout */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 min-h-[560px]">
         {/* Left Column: Notes List (4 cols) */}
         <div className="lg:col-span-4 space-y-3 flex flex-col">
@@ -262,14 +266,14 @@ export const NotesPage: React.FC<NotesPageProps> = ({
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 placeholder="Search notes & tags..."
-                className="w-full pl-9 pr-3 py-1.5 text-xs bg-surface-elevated border border-border-default rounded-xl text-txt-primary placeholder-txt-muted focus:outline-none focus:border-accent"
+                className="w-full pl-9 pr-3 py-1.5 text-xs app-input rounded-lg text-txt-primary placeholder-txt-muted focus:outline-none"
               />
             </div>
 
             <select
               value={subjectFilter}
               onChange={(e) => setSubjectFilter(e.target.value)}
-              className="w-full px-2.5 py-1.5 text-xs bg-surface-elevated border border-border-default rounded-xl text-txt-secondary focus:outline-none focus:border-accent"
+              className="w-full px-2.5 py-1 text-xs app-input rounded-lg text-txt-secondary focus:outline-none"
             >
               <option value="all">All Courses</option>
               {subjects.map((sub) => (
@@ -281,7 +285,7 @@ export const NotesPage: React.FC<NotesPageProps> = ({
           </div>
 
           {/* Notes Scrollable List */}
-          <div className="flex-1 overflow-y-auto space-y-2 max-h-[600px] pr-1">
+          <div className="flex-1 overflow-y-auto space-y-1.5 max-h-[600px] pr-1">
             {loading && notes.length === 0 ? (
               <AcademicLoader module="notes" size="sm" message="Opening lecture notes & guides..." />
             ) : filtered.length === 0 ? (
@@ -299,11 +303,10 @@ export const NotesPage: React.FC<NotesPageProps> = ({
                       setSelectedNote(note);
                       setActiveTab('preview');
                     }}
-                    className={`p-3 rounded-xl border text-left cursor-pointer transition-all ${
-                      isSelected
-                        ? 'bg-surface-elevated border-accent/40 shadow-sm ring-1 ring-accent/20'
-                        : 'bg-surface border-border-subtle hover:bg-surface-elevated hover:border-border-default'
-                    }`}
+                    className={`p-3 rounded-lg border text-left cursor-pointer transition-colors ${isSelected
+                      ? 'bg-surface-elevated border-border-default'
+                      : 'bg-surface border-border-subtle hover:bg-surface-elevated/60'
+                      }`}
                   >
                     <div className="flex items-start justify-between">
                       <span className="font-medium text-xs text-txt-primary line-clamp-1 flex items-center space-x-1.5">
@@ -312,10 +315,10 @@ export const NotesPage: React.FC<NotesPageProps> = ({
                       </span>
                       {note.subject_code && (
                         <span
-                          className="font-mono text-[10px] font-semibold px-1.5 py-0.2 rounded shrink-0 ml-1"
+                          className="font-mono text-[10px] font-medium px-1.5 py-0.5 rounded shrink-0 ml-1"
                           style={{
-                            backgroundColor: `${note.subject_color || '#4F46E5'}15`,
-                            color: note.subject_color || '#4F46E5',
+                            backgroundColor: `${note.subject_color || '#2563eb'}12`,
+                            color: note.subject_color || '#2563eb',
                           }}
                         >
                           {note.subject_code}
@@ -339,17 +342,17 @@ export const NotesPage: React.FC<NotesPageProps> = ({
         </div>
 
         {/* Right Column: Note Viewer & Editor (8 cols) */}
-        <div className="lg:col-span-8 app-panel rounded-2xl flex flex-col overflow-hidden">
+        <div className="lg:col-span-8 app-panel rounded-xl flex flex-col overflow-hidden">
           {selectedNote ? (
             <>
               {/* Note Header / Controls */}
-              <div className="p-3.5 border-b border-border-subtle flex items-center justify-between bg-surface-elevated flex-wrap gap-2">
+              <div className="p-3 border-b border-border-subtle flex items-center justify-between bg-surface-elevated flex-wrap gap-2">
                 <div className="flex items-center space-x-2">
                   <span
-                    className="font-mono text-xs font-semibold px-2 py-0.5 rounded"
+                    className="font-mono text-xs font-medium px-1.5 py-0.5 rounded"
                     style={{
-                      backgroundColor: `${selectedNote.subject_color || '#4F46E5'}15`,
-                      color: selectedNote.subject_color || '#4F46E5',
+                      backgroundColor: `${selectedNote.subject_color || '#2563eb'}12`,
+                      color: selectedNote.subject_color || '#2563eb',
                     }}
                   >
                     {selectedNote.subject_code || 'General'}
@@ -361,25 +364,25 @@ export const NotesPage: React.FC<NotesPageProps> = ({
 
                 <div className="flex items-center space-x-2">
                   {/* Mode switcher: Preview vs Edit */}
-                  <div className="bg-surface border border-border-subtle p-0.5 rounded-xl flex items-center text-xs">
+                  <div className="bg-surface border border-border-subtle p-0.5 rounded-lg flex items-center text-xs">
                     <button
                       onClick={() => setActiveTab('preview')}
-                      className={`px-2.5 py-1 rounded-lg flex items-center space-x-1 font-medium transition-all ${
-                        activeTab === 'preview'
-                          ? 'bg-accent text-white shadow-sm font-semibold'
-                          : 'text-txt-secondary hover:text-txt-primary'
-                      }`}
+                      className={`px-2.5 py-1 rounded-md flex items-center space-x-1 text-xs transition-colors ${activeTab === 'preview'
+                        ? 'bg-surface-elevated text-txt-primary font-medium'
+                        : 'text-txt-secondary hover:text-txt-primary'
+                        }`}
                     >
                       <Eye className="w-3.5 h-3.5" />
                       <span>Preview</span>
                     </button>
                     <button
-                      onClick={() => setActiveTab('edit')}
-                      className={`px-2.5 py-1 rounded-lg flex items-center space-x-1 font-medium transition-all ${
-                        activeTab === 'edit'
-                          ? 'bg-accent text-white shadow-sm font-semibold'
-                          : 'text-txt-secondary hover:text-txt-primary'
-                      }`}
+                      onClick={() => !isReadOnly && setActiveTab('edit')}
+                      disabled={isReadOnly}
+                      title={isReadOnly ? 'Archived semester is read-only' : undefined}
+                      className={`px-2.5 py-1 rounded-md flex items-center space-x-1 text-xs transition-colors disabled:opacity-40 disabled:cursor-not-allowed ${activeTab === 'edit'
+                        ? 'bg-surface-elevated text-txt-primary font-medium'
+                        : 'text-txt-secondary hover:text-txt-primary'
+                        }`}
                     >
                       <Edit3 className="w-3.5 h-3.5" />
                       <span>Edit</span>
@@ -388,7 +391,7 @@ export const NotesPage: React.FC<NotesPageProps> = ({
 
                   <button
                     onClick={handleCopyNote}
-                    className="p-1.5 text-txt-muted hover:text-txt-primary rounded-lg hover:bg-surface transition-colors"
+                    className="p-1.5 text-txt-muted hover:text-txt-primary rounded hover:bg-surface transition-colors"
                     title="Copy Markdown"
                   >
                     {copied ? <Check className="w-4 h-4 text-semantic-success" /> : <Copy className="w-4 h-4" />}
@@ -396,8 +399,9 @@ export const NotesPage: React.FC<NotesPageProps> = ({
 
                   <button
                     onClick={() => setDeleteTarget(selectedNote)}
-                    className="p-1.5 text-txt-muted hover:text-semantic-danger rounded-lg hover:bg-surface transition-colors"
-                    title="Delete Note"
+                    disabled={isReadOnly}
+                    className="p-1.5 text-txt-muted hover:text-semantic-danger rounded hover:bg-surface transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
+                    title={isReadOnly ? 'Archived semester is read-only' : 'Delete Note'}
                   >
                     <Trash2 className="w-4 h-4" />
                   </button>
@@ -409,9 +413,9 @@ export const NotesPage: React.FC<NotesPageProps> = ({
                 {activeTab === 'preview' ? (
                   <div className="space-y-3">
                     <div className="flex items-center justify-between pb-3 border-b border-border-subtle">
-                      <h2 className="text-lg font-bold text-txt-primary">{selectedNote.title}</h2>
+                      <h2 className="text-base font-medium text-txt-primary">{selectedNote.title}</h2>
                       {selectedNote.is_pinned && (
-                        <span className="text-[10px] font-semibold px-2 py-0.5 rounded bg-semantic-warning/10 text-semantic-warning border border-semantic-warning/20 flex items-center space-x-1">
+                        <span className="text-[10px] font-medium px-2 py-0.5 rounded bg-semantic-warning-subtle text-semantic-warning border border-semantic-warning/20 flex items-center space-x-1">
                           <Pin className="w-3 h-3 fill-semantic-warning" />
                           <span>Pinned</span>
                         </span>
@@ -419,7 +423,7 @@ export const NotesPage: React.FC<NotesPageProps> = ({
                     </div>
 
                     {selectedNote.tags && (
-                      <div className="flex items-center space-x-1.5 text-xs text-accent font-medium">
+                      <div className="flex items-center space-x-1.5 text-xs text-accent">
                         <Tag className="w-3.5 h-3.5" />
                         <span>{selectedNote.tags}</span>
                       </div>
@@ -433,22 +437,22 @@ export const NotesPage: React.FC<NotesPageProps> = ({
                   /* In-Place Markdown Editor */
                   <div className="space-y-3.5">
                     <div>
-                      <label className="block text-xs font-medium text-txt-secondary mb-1">Title</label>
+                      <label className="block text-xs font-normal text-txt-secondary mb-1">Title</label>
                       <input
                         type="text"
                         value={editTitle}
                         onChange={(e) => setEditTitle(e.target.value)}
-                        className="w-full px-3 py-1.5 text-sm bg-surface-elevated border border-border-default rounded-xl text-txt-primary font-semibold focus:outline-none focus:border-accent"
+                        className="w-full px-3 py-1.5 text-sm app-input rounded-lg text-txt-primary font-medium focus:outline-none"
                       />
                     </div>
 
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                       <div>
-                        <label className="block text-xs font-medium text-txt-secondary mb-1">Course Association</label>
+                        <label className="block text-xs font-normal text-txt-secondary mb-1">Course Association</label>
                         <select
                           value={editSubjectId}
                           onChange={(e) => setEditSubjectId(parseInt(e.target.value))}
-                          className="w-full px-3 py-1.5 text-xs bg-surface-elevated border border-border-default rounded-xl text-txt-primary focus:outline-none focus:border-accent"
+                          className="w-full px-3 py-1.5 text-xs app-input rounded-lg text-txt-primary focus:outline-none"
                         >
                           <option value="0">General Note (No Course)</option>
                           {subjects.map((s) => (
@@ -460,13 +464,13 @@ export const NotesPage: React.FC<NotesPageProps> = ({
                       </div>
 
                       <div>
-                        <label className="block text-xs font-medium text-txt-secondary mb-1">Tags (comma separated)</label>
+                        <label className="block text-xs font-normal text-txt-secondary mb-1">Tags (comma separated)</label>
                         <input
                           type="text"
                           value={editTags}
                           onChange={(e) => setEditTags(e.target.value)}
                           placeholder="e.g. Algorithms, Trees, Quiz"
-                          className="w-full px-3 py-1.5 text-xs bg-surface-elevated border border-border-default rounded-xl text-txt-primary focus:outline-none focus:border-accent"
+                          className="w-full px-3 py-1.5 text-xs app-input rounded-lg text-txt-primary focus:outline-none"
                         />
                       </div>
                     </div>
@@ -485,7 +489,7 @@ export const NotesPage: React.FC<NotesPageProps> = ({
                     </div>
 
                     <div>
-                      <label className="block text-xs font-medium text-txt-secondary mb-1">
+                      <label className="block text-xs font-normal text-txt-secondary mb-1">
                         Markdown Content
                       </label>
                       <textarea
@@ -493,21 +497,21 @@ export const NotesPage: React.FC<NotesPageProps> = ({
                         value={editContent}
                         onChange={(e) => setEditContent(e.target.value)}
                         placeholder="# Heading&#10;&#10;Write Markdown here..."
-                        className="w-full p-3 text-xs sm:text-sm font-mono bg-surface-elevated border border-border-default rounded-xl text-txt-primary focus:outline-none focus:border-accent leading-relaxed"
+                        className="w-full p-3 text-xs sm:text-sm font-mono app-input rounded-lg text-txt-primary focus:outline-none leading-relaxed"
                       />
                     </div>
 
                     <div className="flex justify-end space-x-2 pt-1">
                       <button
                         onClick={() => setActiveTab('preview')}
-                        className="px-3.5 py-1.5 text-xs font-medium text-txt-secondary hover:text-txt-primary bg-surface-elevated border border-border-subtle rounded-xl"
+                        className="px-3 py-1.5 text-xs font-normal text-txt-secondary hover:text-txt-primary bg-surface-elevated border border-border-subtle rounded-lg"
                       >
                         Cancel
                       </button>
                       <button
                         onClick={handleSaveInPlace}
                         disabled={savingEdit}
-                        className="px-4 py-1.5 text-xs font-semibold text-white bg-accent hover:bg-accent-hover rounded-xl shadow-sm transition-all disabled:opacity-50"
+                        className="px-3.5 py-1.5 text-xs font-medium text-white bg-accent hover:bg-accent-hover rounded-lg transition-colors disabled:opacity-50"
                       >
                         {savingEdit ? 'Saving...' : 'Save Changes'}
                       </button>
@@ -532,27 +536,27 @@ export const NotesPage: React.FC<NotesPageProps> = ({
 
       {/* Modal: Create New Note */}
       {isNewModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm animate-fadeIn">
-          <div className="bg-surface border border-border-default rounded-2xl max-w-xl w-full p-6 shadow-2xl animate-scaleIn">
-            <div className="flex items-center justify-between pb-4 border-b border-border-subtle">
-              <h3 className="text-base font-semibold text-txt-primary">Create New Lecture Note</h3>
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 animate-fadeIn">
+          <div className="bg-surface border border-border-default rounded-xl max-w-xl w-full p-5 shadow-xl animate-fadeIn">
+            <div className="flex items-center justify-between pb-3 border-b border-border-subtle">
+              <h3 className="text-sm font-medium text-txt-primary">Create New Lecture Note</h3>
               <button
                 onClick={() => setIsNewModalOpen(false)}
-                className="text-txt-muted hover:text-txt-primary p-1 rounded-lg"
+                className="text-txt-muted hover:text-txt-primary p-1 rounded"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
 
             {formError && (
-              <div className="mt-4 p-3 rounded-xl bg-semantic-danger/10 border border-semantic-danger/20 text-xs text-semantic-danger">
+              <div className="mt-3 p-2.5 rounded-lg bg-semantic-danger-subtle text-xs text-semantic-danger">
                 {formError}
               </div>
             )}
 
-            <form onSubmit={handleCreateNew} className="mt-4 space-y-4">
+            <form onSubmit={handleCreateNew} className="mt-3 space-y-3">
               <div>
-                <label className="block text-xs font-medium text-txt-secondary mb-1">
+                <label className="block text-xs font-normal text-txt-secondary mb-1">
                   Note Title *
                 </label>
                 <input
@@ -561,19 +565,19 @@ export const NotesPage: React.FC<NotesPageProps> = ({
                   value={formTitle}
                   onChange={(e) => setFormTitle(e.target.value)}
                   placeholder="e.g. Asymptotic Notation & Amortized Analysis"
-                  className="w-full px-3 py-2 text-xs sm:text-sm bg-surface-elevated border border-border-default rounded-xl text-txt-primary focus:outline-none focus:border-accent"
+                  className="w-full px-3 py-1.5 text-xs app-input rounded-lg"
                 />
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-xs font-medium text-txt-secondary mb-1">
+                  <label className="block text-xs font-normal text-txt-secondary mb-1">
                     Subject Association
                   </label>
                   <select
                     value={formSubjectId}
                     onChange={(e) => setFormSubjectId(parseInt(e.target.value))}
-                    className="w-full px-3 py-2 text-xs sm:text-sm bg-surface-elevated border border-border-default rounded-xl text-txt-primary focus:outline-none focus:border-accent"
+                    className="w-full px-3 py-1.5 text-xs app-input rounded-lg"
                   >
                     <option value="0">General Note (No Subject)</option>
                     {subjects.map((sub) => (
@@ -585,7 +589,7 @@ export const NotesPage: React.FC<NotesPageProps> = ({
                 </div>
 
                 <div>
-                  <label className="block text-xs font-medium text-txt-secondary mb-1">
+                  <label className="block text-xs font-normal text-txt-secondary mb-1">
                     Tags (comma separated)
                   </label>
                   <input
@@ -593,7 +597,7 @@ export const NotesPage: React.FC<NotesPageProps> = ({
                     value={formTags}
                     onChange={(e) => setFormTags(e.target.value)}
                     placeholder="e.g. Algorithms, Big-O, Math"
-                    className="w-full px-3 py-2 text-xs sm:text-sm bg-surface-elevated border border-border-default rounded-xl text-txt-primary focus:outline-none focus:border-accent"
+                    className="w-full px-3 py-1.5 text-xs app-input rounded-lg"
                   />
                 </div>
               </div>
@@ -612,7 +616,7 @@ export const NotesPage: React.FC<NotesPageProps> = ({
               </div>
 
               <div>
-                <label className="block text-xs font-medium text-txt-secondary mb-1">
+                <label className="block text-xs font-normal text-txt-secondary mb-1">
                   Markdown Content *
                 </label>
                 <textarea
@@ -621,22 +625,22 @@ export const NotesPage: React.FC<NotesPageProps> = ({
                   value={formContent}
                   onChange={(e) => setFormContent(e.target.value)}
                   placeholder="# Lecture Summary&#10;&#10;Key Takeaways:&#10;- Point 1&#10;- Point 2"
-                  className="w-full p-3 text-xs sm:text-sm font-mono bg-surface-elevated border border-border-default rounded-xl text-txt-primary focus:outline-none focus:border-accent"
+                  className="w-full p-3 text-xs sm:text-sm font-mono app-input rounded-lg text-txt-primary focus:outline-none"
                 />
               </div>
 
-              <div className="pt-3 border-t border-border-subtle flex items-center justify-end space-x-3">
+              <div className="pt-2 border-t border-border-subtle flex items-center justify-end space-x-2">
                 <button
                   type="button"
                   onClick={() => setIsNewModalOpen(false)}
-                  className="px-4 py-2 text-xs font-medium text-txt-secondary hover:text-txt-primary bg-surface-elevated border border-border-subtle rounded-xl"
+                  className="px-3 py-1.5 text-xs font-normal text-txt-primary bg-surface-elevated rounded-lg"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
                   disabled={submitting}
-                  className="px-4 py-2 text-xs font-semibold text-white bg-accent hover:bg-accent-hover rounded-xl shadow-sm transition-all disabled:opacity-50"
+                  className="px-3.5 py-1.5 text-xs font-medium text-white bg-accent hover:bg-accent-hover rounded-lg transition-colors disabled:opacity-50"
                 >
                   {submitting ? 'Creating...' : 'Create Note'}
                 </button>

@@ -11,33 +11,108 @@ import {
   X,
   Clock,
   UserCheck,
+  Layers,
+  Globe,
+  Plus,
+  Scale,
+  Award,
+  ClipboardList,
+  CalendarDays,
+  Download,
+  Lock,
+  TrendingUp,
 } from 'lucide-react';
 import { api } from '../api/client';
-import { SearchItem } from '../types';
+import { SearchItem, Semester } from '../types';
 
 interface CommandPaletteProps {
   isOpen: boolean;
   onClose: () => void;
   onNavigate: (page: string) => void;
+  viewedSemesterId?: number | null;
+  onSelectSemester?: (semesterId: number) => void;
+  semesters?: Semester[];
+  isReadOnly?: boolean;
+  onExportBackup?: () => void;
 }
 
-export const CommandPalette: React.FC<CommandPaletteProps> = ({ isOpen, onClose, onNavigate }) => {
+export const CommandPalette: React.FC<CommandPaletteProps> = ({
+  isOpen,
+  onClose,
+  onNavigate,
+  viewedSemesterId = null,
+  onSelectSemester,
+  semesters = [],
+  isReadOnly = false,
+  onExportBackup,
+}) => {
   const [query, setQuery] = useState('');
+  const [allSemesters, setAllSemesters] = useState(false);
   const [results, setResults] = useState<SearchItem[]>([]);
   const [loading, setLoading] = useState(false);
   const [selectedIndex, setSelectedIndex] = useState(0);
   const inputRef = useRef<HTMLInputElement>(null);
 
-  const staticNavigation = [
-    { title: 'Dashboard', page: 'dashboard', icon: GraduationCap },
-    { title: 'Subjects & Courses', page: 'subjects', icon: BookOpen },
-    { title: 'Weekly Timetable', page: 'timetable', icon: Calendar },
-    { title: 'Assignments & Deliverables', page: 'assignments', icon: CheckSquare },
-    { title: 'Examinations Schedule', page: 'exams', icon: Clock },
-    { title: 'Attendance Tracker', page: 'attendance', icon: UserCheck },
-    { title: 'Lecture Notes', page: 'notes', icon: FileText },
-    { title: 'Settings & Appearance', page: 'settings', icon: Settings },
+  const staticNavigation: Array<{
+    id: string;
+    title: string;
+    subtitle?: string;
+    page: string;
+    icon: any;
+    requiresWrite?: boolean;
+    onTrigger?: () => void;
+  }> = [
+    { id: 'nav-dashboard', title: 'Dashboard', page: 'dashboard', icon: GraduationCap },
+    { id: 'nav-calendar', title: 'Unified Academic Calendar', subtitle: 'Month, Week & Agenda views', page: 'calendar', icon: CalendarDays },
+    { id: 'nav-semesters', title: 'Manage Semesters & Archive', page: 'semesters', icon: Layers },
+    { id: 'act-new-sem', title: 'Create New Semester', subtitle: 'Start or plan another term', page: 'semesters', icon: Plus },
+    { id: 'nav-subjects', title: 'Subjects & Courses', page: 'subjects', icon: BookOpen },
+    { id: 'nav-timetable', title: 'Weekly Timetable', page: 'timetable', icon: Calendar },
+    { id: 'nav-assignments', title: 'Assignments & Deliverables', page: 'assignments', icon: CheckSquare },
+    { id: 'nav-exams', title: 'Examinations Schedule', page: 'exams', icon: Clock },
+    { id: 'nav-internal-marks', title: 'Internal Marks Centre & Predictor', page: 'internal-marks', icon: ClipboardList },
+    { id: 'nav-performance', title: 'Academic Performance & GPA Simulator', page: 'performance', icon: Award },
+    { id: 'nav-analytics', title: 'Historical Academic Analytics & Trends', page: 'analytics', icon: TrendingUp },
+    { id: 'nav-attendance', title: 'Attendance & What-If Simulator', page: 'attendance', icon: UserCheck },
+    { id: 'nav-notes', title: 'Lecture Notes', page: 'notes', icon: FileText },
+    { id: 'nav-regulations', title: 'Academic Rules & Profile Sharing', page: 'regulations', icon: Scale },
+    { id: 'nav-settings', title: 'Settings & Appearance', page: 'settings', icon: Settings },
+    ...(onExportBackup
+      ? [
+          {
+            id: 'act-export-backup',
+            title: 'Export Full Offline Backup (JSON)',
+            subtitle: 'Download complete multi-semester backup',
+            page: 'settings',
+            icon: Download,
+            onTrigger: onExportBackup,
+          },
+        ]
+      : []),
+    ...semesters
+      .filter((s) => s.id !== viewedSemesterId)
+      .slice(0, 4)
+      .map((s) => ({
+        id: `switch-sem-${s.id}`,
+        title: `Switch Semester: ${s.name}`,
+        subtitle: s.status === 'archived' ? 'Archived (read-only)' : s.is_current ? 'Current active term' : s.status,
+        page: 'dashboard',
+        icon: s.status === 'archived' ? Lock : Layers,
+        onTrigger: () => {
+          if (onSelectSemester) onSelectSemester(s.id);
+        },
+      })),
   ];
+
+  const matchingCommands = query.trim()
+    ? staticNavigation.filter((item) => {
+        const q = query.trim().toLowerCase();
+        return (
+          item.title.toLowerCase().includes(q) ||
+          (item.subtitle && item.subtitle.toLowerCase().includes(q))
+        );
+      })
+    : staticNavigation;
 
   // Global shortcut Ctrl+K / Cmd+K
   useEffect(() => {
@@ -55,59 +130,87 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({ isOpen, onClose,
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [isOpen, onClose]);
 
-  // Focus input when opened
+  const handleOpenRef = useRef(isOpen);
   useEffect(() => {
-    if (isOpen) {
-      setQuery('');
-      setResults([]);
-      setSelectedIndex(0);
+    if (isOpen && !handleOpenRef.current) {
       setTimeout(() => inputRef.current?.focus(), 40);
     }
+    handleOpenRef.current = isOpen;
   }, [isOpen]);
 
   // Debounced search
   useEffect(() => {
-    if (!query.trim()) {
-      setResults([]);
-      setLoading(false);
+    const trimmed = query.trim();
+    if (!trimmed || !isOpen) {
       return;
     }
 
-    setLoading(true);
+    let cancelled = false;
     const timer = setTimeout(async () => {
+      setLoading(true);
       try {
-        const res = await api.search(query.trim());
-        setResults(res.results);
-        setSelectedIndex(0);
+        const res = await api.search(trimmed, {
+          semester_id: viewedSemesterId,
+          all_semesters: allSemesters,
+        });
+        if (!cancelled) {
+          setResults(res.results);
+          setSelectedIndex(0);
+        }
       } catch (err) {
         console.error('Search failed:', err);
       } finally {
-        setLoading(false);
+        if (!cancelled) {
+          setLoading(false);
+        }
       }
     }, 150);
 
-    return () => clearTimeout(timer);
-  }, [query]);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [query, allSemesters, viewedSemesterId, isOpen]);
 
-  // Keyboard navigation
+  const handleSelectResult = (item: SearchItem) => {
+    if (item.semester_id && onSelectSemester && item.semester_id !== viewedSemesterId) {
+      onSelectSemester(item.semester_id);
+    }
+    onNavigate(item.url.replace('/', ''));
+    setQuery('');
+    setResults([]);
+    onClose();
+  };
+
   const handleInputKeyDown = (e: React.KeyboardEvent) => {
-    const totalItems = query.trim() ? results.length : staticNavigation.length;
-    if (totalItems === 0) return;
+    const visibleItemsCount = query.trim()
+      ? matchingCommands.length + results.length
+      : matchingCommands.length;
+    if (visibleItemsCount === 0) return;
 
     if (e.key === 'ArrowDown') {
       e.preventDefault();
-      setSelectedIndex((prev) => (prev + 1) % totalItems);
+      setSelectedIndex((prev) => (prev + 1) % visibleItemsCount);
     } else if (e.key === 'ArrowUp') {
       e.preventDefault();
-      setSelectedIndex((prev) => (prev - 1 + totalItems) % totalItems);
+      setSelectedIndex((prev) => (prev - 1 + visibleItemsCount) % visibleItemsCount);
     } else if (e.key === 'Enter') {
       e.preventDefault();
-      if (query.trim() && results[selectedIndex]) {
-        const item = results[selectedIndex];
-        onNavigate(item.url.replace('/', ''));
-        onClose();
-      } else if (!query.trim() && staticNavigation[selectedIndex]) {
-        onNavigate(staticNavigation[selectedIndex].page);
+      if (query.trim()) {
+        if (selectedIndex < results.length && results[selectedIndex]) {
+          handleSelectResult(results[selectedIndex]);
+        } else {
+          const cmd = matchingCommands[selectedIndex - results.length];
+          if (cmd) {
+            if (cmd.onTrigger) cmd.onTrigger();
+            else onNavigate(cmd.page);
+            onClose();
+          }
+        }
+      } else if (matchingCommands[selectedIndex]) {
+        const cmd = matchingCommands[selectedIndex];
+        if (cmd.onTrigger) cmd.onTrigger();
+        else onNavigate(cmd.page);
         onClose();
       }
     }
@@ -116,29 +219,53 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({ isOpen, onClose,
   if (!isOpen) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-start justify-center pt-20 px-4 bg-black/40 backdrop-blur-xs animate-fadeIn">
-      <div className="bg-surface border border-border-default rounded-xl max-w-xl w-full shadow-2xl overflow-hidden animate-scaleIn">
+    <div className="fixed inset-0 z-50 flex items-start justify-center pt-20 px-4 bg-black/60 animate-fadeIn">
+      <div className="bg-surface border border-border-default rounded-xl max-w-xl w-full shadow-xl overflow-hidden animate-fadeIn">
         {/* Search Bar */}
-        <div className="flex items-center px-4 py-3 border-b border-border-subtle bg-surface">
-          <Search className="w-4 h-4 text-txt-muted mr-3 shrink-0" />
+        <div className="flex items-center px-4 py-3 border-b border-border-subtle bg-surface gap-2">
+          <Search className="w-4 h-4 text-txt-muted shrink-0" />
           <input
             ref={inputRef}
             type="text"
             value={query}
-            onChange={(e) => setQuery(e.target.value)}
+            onChange={(e) => {
+              const v = e.target.value;
+              setQuery(v);
+              if (!v.trim()) {
+                setResults([]);
+                setLoading(false);
+              }
+            }}
             onKeyDown={handleInputKeyDown}
-            placeholder="Search subjects, assignments, exams, notes..."
+            placeholder="Search courses, assignments, exams, notes..."
             className="w-full bg-transparent text-sm text-txt-primary placeholder-txt-muted focus:outline-none"
           />
+
+          <button
+            type="button"
+            onClick={() => setAllSemesters((v) => !v)}
+            title="Toggle searching across all semesters"
+            className={`inline-flex items-center space-x-1 px-2 py-1 rounded-md text-[10px] font-medium border transition-colors shrink-0 ${allSemesters
+              ? 'bg-accent-subtle text-accent-text border-accent/30'
+              : 'bg-surface-elevated text-txt-muted border-border-subtle hover:text-txt-primary'
+              }`}
+          >
+            <Globe className="w-3 h-3" />
+            <span>{allSemesters ? 'All Semesters' : 'This Semester'}</span>
+          </button>
+
           {query ? (
             <button
-              onClick={() => setQuery('')}
+              onClick={() => {
+                setQuery('');
+                setResults([]);
+              }}
               className="text-txt-muted hover:text-txt-primary p-1 rounded"
             >
               <X className="w-3.5 h-3.5" />
             </button>
           ) : (
-            <kbd className="hidden sm:inline-flex items-center px-1.5 py-0.2 text-[10px] font-mono text-txt-muted bg-surface-elevated border border-border-subtle rounded">
+            <kbd className="hidden sm:inline-flex items-center px-1.5 py-0.5 text-[10px] font-mono text-txt-muted bg-surface-elevated border border-border-subtle rounded leading-none">
               ESC
             </kbd>
           )}
@@ -152,7 +279,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({ isOpen, onClose,
             </div>
           )}
 
-          {!loading && query.trim() && results.length === 0 && (
+          {!loading && query.trim() && results.length === 0 && matchingCommands.length === 0 && (
             <div className="py-6 text-center text-xs text-txt-muted">
               No results found for "{query}"
             </div>
@@ -160,7 +287,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({ isOpen, onClose,
 
           {!loading && query.trim() && results.length > 0 && (
             <div className="space-y-0.5">
-              <div className="px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wider text-txt-muted">
+              <div className="px-2.5 py-1 text-[11px] font-medium text-txt-muted">
                 Search Results ({results.length})
               </div>
               {results.map((item, idx) => {
@@ -168,67 +295,81 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({ isOpen, onClose,
                 if (item.entity_type === 'assignment') Icon = CheckSquare;
                 if (item.entity_type === 'exam') Icon = Clock;
                 if (item.entity_type === 'note') Icon = FileText;
+                if (item.entity_type === 'semester') Icon = Layers;
+                if (item.entity_type === 'calendar_event') Icon = CalendarDays;
 
                 const isSelected = selectedIndex === idx;
 
                 return (
                   <button
                     key={`${item.entity_type}-${item.id}`}
-                    onClick={() => {
-                      onNavigate(item.url.replace('/', ''));
-                      onClose();
-                    }}
+                    onClick={() => handleSelectResult(item)}
                     onMouseEnter={() => setSelectedIndex(idx)}
-                    className={`w-full flex items-center justify-between px-2.5 py-2 rounded-lg text-left transition-colors ${
-                      isSelected
-                        ? 'bg-accent-subtle text-accent'
-                        : 'text-txt-primary hover:bg-surface-elevated'
-                    }`}
+                    className={`w-full flex items-center justify-between px-2.5 py-2 rounded-lg text-left transition-colors ${isSelected
+                      ? 'bg-surface-elevated text-txt-primary'
+                      : 'text-txt-secondary hover:bg-surface-elevated/60 hover:text-txt-primary'
+                      }`}
                   >
                     <div className="flex items-center space-x-2.5 min-w-0">
                       <Icon className="w-4 h-4 text-txt-muted shrink-0" />
                       <div className="min-w-0">
-                        <p className="text-xs font-medium text-txt-primary truncate">{item.title}</p>
+                        <p className="text-xs font-normal text-txt-primary truncate">{item.title}</p>
                         {item.subtitle && <p className="text-[11px] text-txt-muted truncate">{item.subtitle}</p>}
                       </div>
                     </div>
-                    <span className="ml-2 text-[10px] font-mono uppercase text-txt-muted px-1.5 py-0.2 rounded bg-surface-elevated border border-border-subtle shrink-0">
-                      {item.badge}
-                    </span>
+                    <div className="flex items-center space-x-1.5 ml-2 shrink-0">
+                      {item.semester_name && (
+                        <span className="text-[10px] px-1.5 py-0.5 rounded bg-surface border border-border-subtle text-txt-secondary max-w-[110px] truncate">
+                          {item.semester_name}
+                        </span>
+                      )}
+                      <span className="text-[10px] font-mono uppercase text-txt-muted px-1.5 py-0.5 rounded bg-surface-elevated border border-border-subtle">
+                        {item.badge}
+                      </span>
+                    </div>
                   </button>
                 );
               })}
             </div>
           )}
 
-          {!query.trim() && (
+          {matchingCommands.length > 0 && (!query.trim() || !loading) && (
             <div className="space-y-0.5">
-              <div className="px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wider text-txt-muted">
-                Navigation
+              <div className="px-2.5 py-1 text-[11px] font-medium text-txt-muted flex items-center justify-between">
+                <span>{query.trim() ? 'Matching Commands' : 'Navigation & Quick Actions'}</span>
+                {isReadOnly && (
+                  <span className="text-[10px] text-amber-500 font-normal">Archived view (read-only)</span>
+                )}
               </div>
-              {staticNavigation.map((item, idx) => {
+              {matchingCommands.map((item, idx) => {
                 const Icon = item.icon;
-                const isSelected = selectedIndex === idx;
+                const flatIdx = query.trim() ? results.length + idx : idx;
+                const isSelected = selectedIndex === flatIdx;
 
                 return (
                   <button
-                    key={item.page}
+                    key={item.id}
                     onClick={() => {
-                      onNavigate(item.page);
+                      if (item.onTrigger) item.onTrigger();
+                      else onNavigate(item.page);
                       onClose();
                     }}
-                    onMouseEnter={() => setSelectedIndex(idx)}
-                    className={`w-full flex items-center justify-between px-2.5 py-2 rounded-lg text-left transition-colors ${
-                      isSelected
-                        ? 'bg-accent-subtle text-accent'
-                        : 'text-txt-secondary hover:text-txt-primary hover:bg-surface-elevated'
-                    }`}
+                    onMouseEnter={() => setSelectedIndex(flatIdx)}
+                    className={`w-full flex items-center justify-between px-2.5 py-2 rounded-lg text-left transition-colors ${isSelected
+                      ? 'bg-surface-elevated text-txt-primary'
+                      : 'text-txt-secondary hover:text-txt-primary hover:bg-surface-elevated/60'
+                      }`}
                   >
-                    <div className="flex items-center space-x-2.5">
-                      <Icon className="w-4 h-4 text-txt-muted" />
-                      <span className="text-xs font-medium">{item.title}</span>
+                    <div className="flex items-center space-x-2.5 min-w-0">
+                      <Icon className="w-4 h-4 text-txt-muted shrink-0" />
+                      <div className="min-w-0">
+                        <span className="text-xs font-normal block truncate">{item.title}</span>
+                        {item.subtitle && (
+                          <span className="text-[10px] text-txt-muted block truncate">{item.subtitle}</span>
+                        )}
+                      </div>
                     </div>
-                    <ArrowRight className="w-3.5 h-3.5 text-txt-muted" />
+                    <ArrowRight className="w-3.5 h-3.5 text-txt-muted shrink-0" />
                   </button>
                 );
               })}
@@ -240,12 +381,12 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({ isOpen, onClose,
         <div className="px-3 py-2 bg-surface-elevated border-t border-border-subtle flex items-center justify-between text-[11px] text-txt-muted">
           <div className="flex items-center space-x-2">
             <span>
-              <kbd className="px-1 py-0.2 rounded bg-surface border border-border-subtle font-mono text-[10px]">↑</kbd>{' '}
-              <kbd className="px-1 py-0.2 rounded bg-surface border border-border-subtle font-mono text-[10px]">↓</kbd>{' '}
+              <kbd className="px-1 py-0.5 rounded bg-surface border border-border-subtle font-mono text-[10px] leading-none">↑</kbd>{' '}
+              <kbd className="px-1 py-0.5 rounded bg-surface border border-border-subtle font-mono text-[10px] leading-none">↓</kbd>{' '}
               Navigate
             </span>
             <span>
-              <kbd className="px-1 py-0.2 rounded bg-surface border border-border-subtle font-mono text-[10px]">↵</kbd>{' '}
+              <kbd className="px-1 py-0.5 rounded bg-surface border border-border-subtle font-mono text-[10px] leading-none">↵</kbd>{' '}
               Select
             </span>
           </div>

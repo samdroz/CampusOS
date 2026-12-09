@@ -62,11 +62,11 @@ export const ToastProvider: React.FC<{ children: React.ReactNode }> = ({ childre
           return (
             <div
               key={toast.id}
-              className={`pointer-events-auto flex items-start p-3 rounded-lg border border-border-default border-l-4 ${borderClass} bg-surface shadow-xl animate-scaleIn transition-all`}
+              className={`pointer-events-auto flex items-start p-3 rounded-lg border border-border-default border-l-2 ${borderClass} bg-surface shadow-lg animate-fadeIn`}
             >
               <div className="mr-2.5 mt-0.5">{icon}</div>
               <div className="flex-1 mr-2 min-w-0">
-                <p className="text-xs font-semibold text-txt-primary leading-snug">{toast.title}</p>
+                <p className="text-xs font-medium text-txt-primary leading-snug">{toast.title}</p>
                 {toast.message && <p className="text-[11px] text-txt-secondary mt-0.5 leading-relaxed">{toast.message}</p>}
               </div>
               <button

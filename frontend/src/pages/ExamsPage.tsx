@@ -19,6 +19,7 @@ interface ExamsPageProps {
   exams: Exam[];
   subjects: Subject[];
   loading: boolean;
+  isReadOnly?: boolean;
   onCreateExam: (data: Partial<Exam>) => Promise<void>;
   onUpdateExam: (id: number, data: Partial<Exam>) => Promise<void>;
   onDeleteExam: (id: number) => Promise<void>;
@@ -28,6 +29,7 @@ export const ExamsPage: React.FC<ExamsPageProps> = ({
   exams,
   subjects,
   loading,
+  isReadOnly = false,
   onCreateExam,
   onUpdateExam,
   onDeleteExam,
@@ -130,7 +132,7 @@ export const ExamsPage: React.FC<ExamsPageProps> = ({
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <h2 className="text-xl sm:text-2xl font-bold text-txt-primary tracking-tight">
+          <h2 className="text-xl sm:text-2xl font-medium text-txt-primary tracking-tight">
             Examinations
           </h2>
           <p className="text-xs sm:text-sm text-txt-secondary mt-1">
@@ -139,34 +141,34 @@ export const ExamsPage: React.FC<ExamsPageProps> = ({
         </div>
         <button
           onClick={openCreateModal}
-          className="inline-flex items-center space-x-1.5 px-3.5 py-1.5 text-xs sm:text-sm font-semibold text-white bg-accent hover:bg-accent-hover rounded-xl transition-all shadow-sm self-start sm:self-auto"
+          disabled={isReadOnly}
+          title={isReadOnly ? 'Archived semester is read-only' : undefined}
+          className="inline-flex items-center space-x-1.5 px-3 py-1.5 text-xs font-medium text-white bg-accent hover:bg-accent-hover rounded-lg transition-colors self-start sm:self-auto disabled:opacity-40 disabled:cursor-not-allowed"
         >
-          <Plus className="w-4 h-4" />
+          <Plus className="w-3.5 h-3.5" />
           <span>Add Exam</span>
         </button>
       </div>
 
       {/* Tabs and Filters */}
-      <div className="app-panel rounded-2xl p-3 flex flex-col md:flex-row md:items-center justify-between gap-3">
+      <div className="app-panel rounded-xl p-3 flex flex-col md:flex-row md:items-center justify-between gap-3">
         <div className="flex items-center space-x-2">
-          <div className="bg-surface-elevated border border-border-subtle p-0.5 rounded-xl flex items-center text-xs">
+          <div className="bg-surface-elevated border border-border-subtle p-0.5 rounded-lg flex items-center text-xs">
             <button
               onClick={() => setTab('upcoming')}
-              className={`px-3 py-1.5 rounded-lg font-medium transition-all ${
-                tab === 'upcoming'
-                  ? 'bg-accent text-white shadow-sm font-semibold'
-                  : 'text-txt-secondary hover:text-txt-primary'
-              }`}
+              className={`px-3 py-1 rounded-md text-xs transition-colors ${tab === 'upcoming'
+                ? 'bg-surface text-txt-primary shadow-xs border border-border-subtle font-medium'
+                : 'text-txt-secondary hover:text-txt-primary font-normal'
+                }`}
             >
               Upcoming ({exams.filter((e) => !e.is_past).length})
             </button>
             <button
               onClick={() => setTab('past')}
-              className={`px-3 py-1.5 rounded-lg font-medium transition-all ${
-                tab === 'past'
-                  ? 'bg-accent text-white shadow-sm font-semibold'
-                  : 'text-txt-secondary hover:text-txt-primary'
-              }`}
+              className={`px-3 py-1 rounded-md text-xs transition-colors ${tab === 'past'
+                ? 'bg-surface text-txt-primary shadow-xs border border-border-subtle font-medium'
+                : 'text-txt-secondary hover:text-txt-primary font-normal'
+                }`}
             >
               Past ({exams.filter((e) => e.is_past).length})
             </button>
@@ -175,7 +177,7 @@ export const ExamsPage: React.FC<ExamsPageProps> = ({
           <select
             value={subjectFilter}
             onChange={(e) => setSubjectFilter(e.target.value)}
-            className="px-2.5 py-1.5 text-xs bg-surface-elevated border border-border-default rounded-xl text-txt-secondary focus:outline-none focus:border-accent"
+            className="px-2.5 py-1 text-xs app-input rounded-lg text-txt-secondary focus:outline-none"
           >
             <option value="all">All Courses</option>
             {subjects.map((sub) => (
@@ -193,7 +195,7 @@ export const ExamsPage: React.FC<ExamsPageProps> = ({
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             placeholder="Search exams..."
-            className="w-full pl-9 pr-3 py-1.5 text-xs sm:text-sm bg-surface-elevated border border-border-default rounded-xl text-txt-primary placeholder-txt-muted focus:outline-none focus:border-accent"
+            className="w-full pl-9 pr-3 py-1.5 text-xs app-input rounded-lg text-txt-primary placeholder-txt-muted focus:outline-none"
           />
         </div>
       </div>
@@ -210,32 +212,32 @@ export const ExamsPage: React.FC<ExamsPageProps> = ({
               ? 'You have no examinations scheduled on the calendar.'
               : 'Past exam records will appear here after their scheduled dates.'
           }
-          actionText={tab === 'upcoming' && !search ? 'Schedule An Examination' : undefined}
-          onAction={openCreateModal}
+          actionText={tab === 'upcoming' && !search && !isReadOnly ? 'Schedule An Examination' : undefined}
+          onAction={tab === 'upcoming' && !search && !isReadOnly ? openCreateModal : undefined}
         />
       ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3.5">
           {filtered.map((exam) => {
             const isImminent = exam.is_imminent;
 
             return (
               <div
                 key={exam.id}
-                className={`app-card p-4 rounded-2xl flex flex-col justify-between group transition-all relative overflow-hidden ${
-                  isImminent
-                    ? 'border-semantic-warning/40'
-                    : exam.is_past
-                    ? 'opacity-65'
+                className={`app-card p-4 rounded-xl flex flex-col justify-between group transition-colors relative overflow-hidden ${isImminent
+                  ? 'border-semantic-warning/35'
+                  : exam.is_past
+                    ? 'opacity-60'
                     : ''
-                }`}
+                  }`}
+                style={{ borderLeftWidth: 3, borderLeftColor: exam.subject_color || 'var(--border-subtle)' }}
               >
                 <div>
                   <div className="flex items-start justify-between">
                     <span
-                      className="font-mono text-xs font-semibold px-2 py-0.5 rounded-md"
+                      className="font-mono text-xs font-medium px-1.5 py-0.5 rounded"
                       style={{
-                        backgroundColor: `${exam.subject_color || '#4F46E5'}15`,
-                        color: exam.subject_color || '#4F46E5',
+                        backgroundColor: `${exam.subject_color || '#2563eb'}12`,
+                        color: exam.subject_color || '#2563eb',
                       }}
                     >
                       {exam.subject_code}
@@ -244,52 +246,53 @@ export const ExamsPage: React.FC<ExamsPageProps> = ({
                     <div className="flex items-center space-x-1">
                       {!exam.is_past ? (
                         <span
-                          className={`font-mono text-xs font-medium px-2 py-0.5 rounded-full ${
-                            exam.days_remaining <= 1
-                              ? 'bg-semantic-danger/10 text-semantic-danger border border-semantic-danger/25'
-                              : isImminent
-                              ? 'bg-semantic-warning/10 text-semantic-warning border border-semantic-warning/25'
+                          className={`font-mono text-[11px] font-medium px-2 py-0.5 rounded ${exam.days_remaining <= 1
+                            ? 'bg-semantic-danger-subtle text-semantic-danger border border-semantic-danger/20'
+                            : isImminent
+                              ? 'bg-semantic-warning-subtle text-semantic-warning border border-semantic-warning/20'
                               : 'bg-surface-elevated text-txt-secondary border border-border-subtle'
-                          }`}
+                            }`}
                         >
                           {exam.days_remaining === 0
-                            ? 'Today!'
+                            ? 'Today'
                             : exam.days_remaining === 1
-                            ? 'Tomorrow!'
-                            : `In ${exam.days_remaining}d`}
+                              ? 'Tomorrow'
+                              : `In ${exam.days_remaining}d`}
                         </span>
                       ) : (
-                        <span className="text-[10px] font-medium px-2 py-0.5 rounded-full bg-surface-elevated text-txt-muted border border-border-subtle">
+                        <span className="text-[10px] font-normal px-2 py-0.5 rounded bg-surface-elevated text-txt-muted border border-border-subtle">
                           Completed
                         </span>
                       )}
 
                       <button
                         onClick={() => openEditModal(exam)}
-                        className="p-1.5 text-txt-muted hover:text-txt-primary rounded-lg hover:bg-surface-elevated transition-colors ml-1"
-                        title="Edit"
+                        disabled={isReadOnly}
+                        className="p-1 text-txt-muted hover:text-txt-primary rounded hover:bg-surface-elevated transition-colors ml-1 disabled:opacity-40 disabled:cursor-not-allowed"
+                        title={isReadOnly ? 'Archived semester is read-only' : 'Edit'}
                       >
                         <Edit2 className="w-3.5 h-3.5" />
                       </button>
                       <button
                         onClick={() => setDeleteTarget(exam)}
-                        className="p-1.5 text-txt-muted hover:text-semantic-danger rounded-lg hover:bg-surface-elevated transition-colors"
-                        title="Delete"
+                        disabled={isReadOnly}
+                        className="p-1 text-txt-muted hover:text-semantic-danger rounded hover:bg-surface-elevated transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
+                        title={isReadOnly ? 'Archived semester is read-only' : 'Delete'}
                       >
                         <Trash2 className="w-3.5 h-3.5" />
                       </button>
                     </div>
                   </div>
 
-                  <h3 className="text-sm font-semibold text-txt-primary mt-2.5">{exam.title}</h3>
+                  <h3 className="text-sm font-medium text-txt-primary mt-2">{exam.title}</h3>
                   <p className="text-xs text-txt-secondary mt-0.5">{exam.subject_name}</p>
 
-                  <div className="mt-3 pt-3 border-t border-border-subtle space-y-1.5 text-xs text-txt-secondary">
+                  <div className="mt-3 pt-2.5 border-t border-border-subtle space-y-1.5 text-xs text-txt-secondary">
                     <div className="flex items-center space-x-2">
                       <Calendar className="w-3.5 h-3.5 text-txt-muted" />
                       <span>{exam.exam_date}</span>
                       <span>·</span>
-                      <span className="font-mono">{exam.start_time}{exam.end_time ? ` - ${exam.end_time}` : ''}</span>
+                      <span className="font-mono">{exam.start_time}{exam.end_time ? ` – ${exam.end_time}` : ''}</span>
                     </div>
 
                     <div className="flex items-center space-x-2">
@@ -300,14 +303,14 @@ export const ExamsPage: React.FC<ExamsPageProps> = ({
                     {exam.weight !== null && exam.weight !== undefined && exam.weight > 0 && (
                       <div className="flex items-center space-x-2 text-txt-muted">
                         <Percent className="w-3.5 h-3.5" />
-                        <span>Weight: {exam.weight}% of Grade</span>
+                        <span>Weight: {exam.weight}% of grade</span>
                       </div>
                     )}
                   </div>
 
                   {exam.notes && (
-                    <div className="mt-2.5 p-2 rounded-xl bg-surface-elevated border border-border-subtle text-xs text-txt-secondary">
-                      <p className="italic">{exam.notes}</p>
+                    <div className="mt-2.5 p-2 rounded-lg bg-surface-elevated border border-border-subtle text-xs text-txt-secondary">
+                      <p>{exam.notes}</p>
                     </div>
                   )}
                 </div>
@@ -319,29 +322,29 @@ export const ExamsPage: React.FC<ExamsPageProps> = ({
 
       {/* Create / Edit Modal */}
       {isModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm animate-fadeIn">
-          <div className="bg-surface border border-border-default rounded-2xl max-w-lg w-full p-6 shadow-2xl animate-scaleIn">
-            <div className="flex items-center justify-between pb-4 border-b border-border-subtle">
-              <h3 className="text-base font-semibold text-txt-primary">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 animate-fadeIn">
+          <div className="bg-surface border border-border-default rounded-xl max-w-lg w-full p-5 shadow-xl animate-fadeIn">
+            <div className="flex items-center justify-between pb-3 border-b border-border-subtle">
+              <h3 className="text-sm font-medium text-txt-primary">
                 {editingExam ? 'Edit Examination' : 'Schedule Examination'}
               </h3>
               <button
                 onClick={() => setIsModalOpen(false)}
-                className="text-txt-muted hover:text-txt-primary p-1 rounded-lg"
+                className="text-txt-muted hover:text-txt-primary p-1 rounded"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
 
             {formError && (
-              <div className="mt-4 p-3 rounded-xl bg-semantic-danger/10 border border-semantic-danger/20 text-xs text-semantic-danger">
+              <div className="mt-3 p-2.5 rounded-lg bg-semantic-danger-subtle text-xs text-semantic-danger">
                 {formError}
               </div>
             )}
 
-            <form onSubmit={handleSubmit} className="mt-4 space-y-4">
+            <form onSubmit={handleSubmit} className="mt-3 space-y-3">
               <div>
-                <label className="block text-xs font-medium text-txt-secondary mb-1">
+                <label className="block text-xs font-normal text-txt-secondary mb-1">
                   Exam Title *
                 </label>
                 <input
@@ -350,20 +353,20 @@ export const ExamsPage: React.FC<ExamsPageProps> = ({
                   value={formData.title}
                   onChange={(e) => setFormData({ ...formData, title: e.target.value })}
                   placeholder="e.g. Midterm 1: Advanced Algorithms"
-                  className="w-full px-3 py-2 text-xs sm:text-sm bg-surface-elevated border border-border-default rounded-xl text-txt-primary focus:outline-none focus:border-accent"
+                  className="w-full px-3 py-1.5 text-xs app-input rounded-lg"
                 />
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-xs font-medium text-txt-secondary mb-1">
+                  <label className="block text-xs font-normal text-txt-secondary mb-1">
                     Subject *
                   </label>
                   <select
                     required
                     value={formData.subject_id}
                     onChange={(e) => setFormData({ ...formData, subject_id: parseInt(e.target.value) })}
-                    className="w-full px-3 py-2 text-xs sm:text-sm bg-surface-elevated border border-border-default rounded-xl text-txt-primary focus:outline-none focus:border-accent"
+                    className="w-full px-3 py-1.5 text-xs app-input rounded-lg"
                   >
                     {subjects.map((sub) => (
                       <option key={sub.id} value={sub.id}>
@@ -373,7 +376,7 @@ export const ExamsPage: React.FC<ExamsPageProps> = ({
                   </select>
                 </div>
                 <div>
-                  <label className="block text-xs font-medium text-txt-secondary mb-1">
+                  <label className="block text-xs font-normal text-txt-secondary mb-1">
                     Exam Date *
                   </label>
                   <input
@@ -381,14 +384,14 @@ export const ExamsPage: React.FC<ExamsPageProps> = ({
                     required
                     value={formData.exam_date}
                     onChange={(e) => setFormData({ ...formData, exam_date: e.target.value })}
-                    className="w-full px-3 py-2 text-xs sm:text-sm bg-surface-elevated border border-border-default rounded-xl text-txt-primary focus:outline-none focus:border-accent"
+                    className="w-full px-3 py-1.5 text-xs app-input rounded-lg font-mono"
                   />
                 </div>
               </div>
 
-              <div className="grid grid-cols-2 gap-4">
+              <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-xs font-medium text-txt-secondary mb-1">
+                  <label className="block text-xs font-normal text-txt-secondary mb-1">
                     Start Time *
                   </label>
                   <input
@@ -396,25 +399,25 @@ export const ExamsPage: React.FC<ExamsPageProps> = ({
                     required
                     value={formData.start_time}
                     onChange={(e) => setFormData({ ...formData, start_time: e.target.value })}
-                    className="w-full px-3 py-2 text-xs sm:text-sm bg-surface-elevated border border-border-default rounded-xl text-txt-primary focus:outline-none focus:border-accent"
+                    className="w-full px-3 py-1.5 text-xs app-input rounded-lg font-mono"
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-medium text-txt-secondary mb-1">
+                  <label className="block text-xs font-normal text-txt-secondary mb-1">
                     End Time
                   </label>
                   <input
                     type="time"
                     value={formData.end_time}
                     onChange={(e) => setFormData({ ...formData, end_time: e.target.value })}
-                    className="w-full px-3 py-2 text-xs sm:text-sm bg-surface-elevated border border-border-default rounded-xl text-txt-primary focus:outline-none focus:border-accent"
+                    className="w-full px-3 py-1.5 text-xs app-input rounded-lg font-mono"
                   />
                 </div>
               </div>
 
-              <div className="grid grid-cols-2 gap-4">
+              <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-xs font-medium text-txt-secondary mb-1">
+                  <label className="block text-xs font-normal text-txt-secondary mb-1">
                     Location / Room
                   </label>
                   <input
@@ -422,11 +425,11 @@ export const ExamsPage: React.FC<ExamsPageProps> = ({
                     value={formData.location}
                     onChange={(e) => setFormData({ ...formData, location: e.target.value })}
                     placeholder="e.g. Auditorium Hall B"
-                    className="w-full px-3 py-2 text-xs sm:text-sm bg-surface-elevated border border-border-default rounded-xl text-txt-primary focus:outline-none focus:border-accent"
+                    className="w-full px-3 py-1.5 text-xs app-input rounded-lg"
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-medium text-txt-secondary mb-1">
+                  <label className="block text-xs font-normal text-txt-secondary mb-1">
                     Weight (%)
                   </label>
                   <input
@@ -435,13 +438,13 @@ export const ExamsPage: React.FC<ExamsPageProps> = ({
                     max="100"
                     value={formData.weight}
                     onChange={(e) => setFormData({ ...formData, weight: parseFloat(e.target.value) || 0 })}
-                    className="w-full px-3 py-2 text-xs sm:text-sm bg-surface-elevated border border-border-default rounded-xl text-txt-primary focus:outline-none focus:border-accent"
+                    className="w-full px-3 py-1.5 text-xs app-input rounded-lg font-mono"
                   />
                 </div>
               </div>
 
               <div>
-                <label className="block text-xs font-medium text-txt-secondary mb-1">
+                <label className="block text-xs font-normal text-txt-secondary mb-1">
                   Permitted Materials / Notes
                 </label>
                 <textarea
@@ -449,22 +452,22 @@ export const ExamsPage: React.FC<ExamsPageProps> = ({
                   value={formData.notes}
                   onChange={(e) => setFormData({ ...formData, notes: e.target.value })}
                   placeholder="e.g. One cheat sheet allowed, bring scientific calculator..."
-                  className="w-full px-3 py-2 text-xs sm:text-sm bg-surface-elevated border border-border-default rounded-xl text-txt-primary focus:outline-none focus:border-accent"
+                  className="w-full px-3 py-1.5 text-xs app-input rounded-lg"
                 />
               </div>
 
-              <div className="pt-3 border-t border-border-subtle flex items-center justify-end space-x-3">
+              <div className="pt-2 border-t border-border-subtle flex items-center justify-end space-x-2">
                 <button
                   type="button"
                   onClick={() => setIsModalOpen(false)}
-                  className="px-4 py-2 text-xs font-medium text-txt-secondary hover:text-txt-primary bg-surface-elevated border border-border-subtle rounded-xl"
+                  className="px-3 py-1.5 text-xs font-normal text-txt-primary bg-surface-elevated rounded-lg"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
                   disabled={submitting}
-                  className="px-4 py-2 text-xs font-semibold text-white bg-accent hover:bg-accent-hover rounded-xl shadow-sm transition-all disabled:opacity-50"
+                  className="px-3.5 py-1.5 text-xs font-medium text-white bg-accent hover:bg-accent-hover rounded-lg transition-colors disabled:opacity-50"
                 >
                   {submitting ? 'Saving...' : editingExam ? 'Save Changes' : 'Schedule Exam'}
                 </button>

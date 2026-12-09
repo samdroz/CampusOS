@@ -3,10 +3,13 @@ from sqlalchemy.orm import Session
 from datetime import datetime
 from typing import List, Optional
 from backend.app.core.database import get_db
+from backend.app.core.security import verify_csrf_protection
 from backend.app.models.models import Exam, Subject
 from backend.app.schemas.schemas import ExamCreate, ExamUpdate, ExamOut
+from backend.app.services.semester_service import ensure_subject_writable, resolve_semester
 
 router = APIRouter(prefix="/exams", tags=["Examinations"])
+
 
 def exam_to_out(e: Exam, today_date) -> ExamOut:
     try:
@@ -21,6 +24,7 @@ def exam_to_out(e: Exam, today_date) -> ExamOut:
     return ExamOut(
         id=e.id,
         subject_id=e.subject_id,
+        semester_id=e.subject.semester_id if e.subject else None,
         title=e.title,
         exam_date=e.exam_date,
         start_time=e.start_time,
@@ -37,14 +41,20 @@ def exam_to_out(e: Exam, today_date) -> ExamOut:
         is_past=is_past,
     )
 
+
 @router.get("", response_model=List[ExamOut])
 def get_exams(
+    semester_id: Optional[int] = Query(None),
     subject_id: Optional[int] = None,
     is_past: Optional[bool] = None,
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db),
 ):
+    sem = resolve_semester(db, semester_id, create_if_missing=False)
+    if not sem:
+        return []
+
     today_date = datetime.now().date()
-    query = db.query(Exam).join(Subject)
+    query = db.query(Exam).join(Subject).filter(Subject.semester_id == sem.id)
 
     if subject_id:
         query = query.filter(Exam.subject_id == subject_id)
@@ -57,11 +67,14 @@ def get_exams(
 
     return results
 
-@router.post("", response_model=ExamOut, status_code=status.HTTP_201_CREATED)
+
+@router.post("", response_model=ExamOut, status_code=status.HTTP_201_CREATED, dependencies=[Depends(verify_csrf_protection)])
 def create_exam(data: ExamCreate, db: Session = Depends(get_db)):
     subject = db.query(Subject).filter(Subject.id == data.subject_id).first()
     if not subject:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Subject not found")
+
+    ensure_subject_writable(db, subject)
 
     exam = Exam(
         subject_id=data.subject_id,
@@ -78,23 +91,36 @@ def create_exam(data: ExamCreate, db: Session = Depends(get_db)):
     db.refresh(exam)
     return exam_to_out(exam, datetime.now().date())
 
+
 @router.get("/{exam_id}", response_model=ExamOut)
-def get_exam(exam_id: int, db: Session = Depends(get_db)):
+def get_exam(
+    exam_id: int,
+    semester_id: Optional[int] = Query(None),
+    db: Session = Depends(get_db),
+):
     exam = db.query(Exam).filter(Exam.id == exam_id).first()
-    if not exam:
+    if not exam or (semester_id is not None and exam.subject and exam.subject.semester_id != semester_id):
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Exam not found")
     return exam_to_out(exam, datetime.now().date())
 
-@router.put("/{exam_id}", response_model=ExamOut)
+
+@router.put("/{exam_id}", response_model=ExamOut, dependencies=[Depends(verify_csrf_protection)])
 def update_exam(exam_id: int, data: ExamUpdate, db: Session = Depends(get_db)):
     exam = db.query(Exam).filter(Exam.id == exam_id).first()
-    if not exam:
+    if not exam or not exam.subject:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Exam not found")
 
-    if data.subject_id is not None:
+    ensure_subject_writable(db, exam.subject)
+
+    if data.subject_id is not None and data.subject_id != exam.subject_id:
         subject = db.query(Subject).filter(Subject.id == data.subject_id).first()
         if not subject:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Subject not found")
+        if subject.semester_id != exam.subject.semester_id:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Cannot reassign an exam to a subject in another semester.",
+            )
         exam.subject_id = data.subject_id
 
     if data.title is not None:
@@ -116,11 +142,13 @@ def update_exam(exam_id: int, data: ExamUpdate, db: Session = Depends(get_db)):
     db.refresh(exam)
     return exam_to_out(exam, datetime.now().date())
 
-@router.delete("/{exam_id}", status_code=status.HTTP_204_NO_CONTENT)
+
+@router.delete("/{exam_id}", status_code=status.HTTP_204_NO_CONTENT, dependencies=[Depends(verify_csrf_protection)])
 def delete_exam(exam_id: int, db: Session = Depends(get_db)):
     exam = db.query(Exam).filter(Exam.id == exam_id).first()
-    if not exam:
+    if not exam or not exam.subject:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Exam not found")
+    ensure_subject_writable(db, exam.subject)
     db.delete(exam)
     db.commit()
     return None

@@ -39,7 +39,7 @@ export default {
           danger: 'var(--danger)',
           'danger-subtle': 'var(--danger-subtle)',
         },
-        // Keep campus legacy palette mapped smoothly to prevent broken styles
+        // Legacy palette mapped to new tokens
         campus: {
           950: 'var(--bg-app)',
           900: 'var(--bg-app)',
@@ -51,25 +51,27 @@ export default {
         },
         brand: {
           indigo: 'var(--accent-primary)',
-          violet: '#8B5CF6',
-          blue: '#3B82F6',
-          cyan: '#06B6D4',
+          violet: 'var(--accent-primary)',
+          blue: 'var(--accent-primary)',
+          cyan: 'var(--accent-primary)',
           emerald: 'var(--success)',
           amber: 'var(--warning)',
           rose: 'var(--danger)',
-        }
+        },
       },
       fontFamily: {
         sans: [
-          'Inter',
+          '"Segoe UI Variable"',
+          '"Segoe UI"',
           '-apple-system',
           'BlinkMacSystemFont',
-          '"Segoe UI"',
           'Roboto',
+          'system-ui',
           'sans-serif',
         ],
         mono: [
-          'JetBrains Mono',
+          '"Cascadia Code"',
+          'Consolas',
           'ui-monospace',
           'SFMono-Regular',
           'Menlo',
@@ -78,17 +80,17 @@ export default {
       },
       keyframes: {
         fadeIn: {
-          '0%': { opacity: '0', transform: 'translateY(2px)' },
+          '0%': { opacity: '0', transform: 'translateY(4px)' },
           '100%': { opacity: '1', transform: 'translateY(0)' },
         },
-        scaleIn: {
-          '0%': { opacity: '0', transform: 'scale(0.98)' },
-          '100%': { opacity: '1', transform: 'scale(1)' },
+        slideDown: {
+          '0%': { opacity: '0', transform: 'translateY(-4px)' },
+          '100%': { opacity: '1', transform: 'translateY(0)' },
         },
       },
       animation: {
-        fadeIn: 'fadeIn 0.15s ease-out',
-        scaleIn: 'scaleIn 0.12s ease-out',
+        fadeIn: 'fadeIn 0.18s cubic-bezier(0.22, 1, 0.36, 1)',
+        slideDown: 'slideDown 0.18s cubic-bezier(0.22, 1, 0.36, 1)',
       },
     },
   },

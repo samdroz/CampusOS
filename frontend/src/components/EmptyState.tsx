@@ -7,6 +7,7 @@ interface EmptyStateProps {
   description: string;
   actionText?: string;
   onAction?: () => void;
+  compact?: boolean;
 }
 
 export const EmptyState: React.FC<EmptyStateProps> = ({
@@ -15,18 +16,24 @@ export const EmptyState: React.FC<EmptyStateProps> = ({
   description,
   actionText,
   onAction,
+  compact = false,
 }) => {
   return (
-    <div className="flex flex-col items-center justify-center py-12 px-4 text-center border border-dashed border-border-default rounded-xl bg-surface">
-      <div className="p-3 rounded-xl bg-surface-elevated text-txt-muted mb-3">
-        <Icon className="w-6 h-6" />
+    <div
+      className={`flex flex-col items-center justify-center text-center border border-dashed border-border-default rounded-xl bg-surface ${
+        compact ? 'py-4 px-3' : 'py-6 px-4'
+      }`}
+    >
+      <div className="p-2 rounded-lg bg-surface-elevated text-txt-secondary mb-2 border border-border-subtle">
+        <Icon className="w-4 h-4" />
       </div>
-      <h3 className="text-sm font-semibold text-txt-primary">{title}</h3>
-      <p className="mt-1 text-xs text-txt-muted max-w-sm leading-relaxed">{description}</p>
+      <h3 className="text-[13px] font-medium text-txt-primary">{title}</h3>
+      <p className="mt-0.5 text-xs text-txt-secondary max-w-sm leading-relaxed">{description}</p>
       {actionText && onAction && (
         <button
+          type="button"
           onClick={onAction}
-          className="mt-4 inline-flex items-center px-3.5 py-1.5 text-xs font-semibold text-white bg-accent hover:bg-accent-hover rounded-lg transition-colors"
+          className="mt-3 inline-flex items-center px-3 py-1.5 text-xs font-medium text-white bg-accent hover:bg-accent-hover rounded-lg transition-colors"
         >
           {actionText}
         </button>

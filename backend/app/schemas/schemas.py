@@ -1,12 +1,119 @@
 from datetime import datetime
 from typing import Optional, List, Dict, Any
-from pydantic import BaseModel, Field, field_validator, ConfigDict
+from pydantic import BaseModel, Field, field_validator, model_validator, ConfigDict
+import math
 import re
+
+from backend.app.schemas.regulations import SubjectRuleOverride
 
 # Time and Date validation regex
 TIME_REGEX = re.compile(r"^([01]\d|2[0-3]):([0-5]\d)$")
 DATE_REGEX = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 HEX_COLOR_REGEX = re.compile(r"^#([A-Fa-f0-9]{6}|[A-Fa-f0-9]{3})$")
+
+
+# ===================== SEMESTER SCHEMAS =====================
+class SemesterBase(BaseModel):
+    name: str = Field(..., min_length=1, max_length=120)
+    semester_number: Optional[int] = Field(None, ge=1, le=30)
+    academic_year: Optional[str] = Field(None, max_length=30)
+    start_date: Optional[str] = None
+    end_date: Optional[str] = None
+    status: str = Field(default="active", pattern="^(planned|active|archived)$")
+    is_historical_only: bool = False
+    official_gpa: Optional[float] = Field(None, ge=0.0, le=100.0)
+    official_credits: Optional[float] = Field(None, ge=0.0, le=500.0)
+    regulation_version_id: Optional[int] = None
+    notes: Optional[str] = None
+
+    @field_validator("name")
+    @classmethod
+    def validate_name(cls, v: str) -> str:
+        clean = v.strip()
+        if not clean:
+            raise ValueError("Semester name cannot be empty")
+        return clean
+
+    @field_validator("start_date", "end_date")
+    @classmethod
+    def validate_optional_date(cls, v: Optional[str]) -> Optional[str]:
+        if v is not None and v.strip():
+            clean = v.strip()
+            if not DATE_REGEX.match(clean):
+                raise ValueError("Date must be in YYYY-MM-DD format")
+            return clean
+        return None
+
+    @model_validator(mode="after")
+    def validate_date_range(self):
+        if self.start_date and self.end_date and self.end_date < self.start_date:
+            raise ValueError("Semester end_date must be on or after start_date")
+        return self
+
+
+class SemesterCreate(SemesterBase):
+    set_as_current: bool = False
+    copy_from_semester_id: Optional[int] = None
+    copy_subject_ids: Optional[List[int]] = None
+    copy_timetable: bool = False
+
+
+class SemesterUpdate(BaseModel):
+    name: Optional[str] = Field(None, min_length=1, max_length=120)
+    semester_number: Optional[int] = Field(None, ge=1, le=30)
+    academic_year: Optional[str] = Field(None, max_length=30)
+    start_date: Optional[str] = None
+    end_date: Optional[str] = None
+    is_historical_only: Optional[bool] = None
+    official_gpa: Optional[float] = Field(None, ge=0.0, le=100.0)
+    official_credits: Optional[float] = Field(None, ge=0.0, le=500.0)
+    regulation_version_id: Optional[int] = None
+    notes: Optional[str] = None
+
+    @field_validator("name")
+    @classmethod
+    def validate_name(cls, v: Optional[str]) -> Optional[str]:
+        if v is not None:
+            clean = v.strip()
+            if not clean:
+                raise ValueError("Semester name cannot be empty")
+            return clean
+        return v
+
+    @field_validator("start_date", "end_date")
+    @classmethod
+    def validate_optional_date(cls, v: Optional[str]) -> Optional[str]:
+        if v is not None:
+            clean = v.strip()
+            if not clean:
+                return None
+            if not DATE_REGEX.match(clean):
+                raise ValueError("Date must be in YYYY-MM-DD format")
+            return clean
+        return v
+
+
+class SemesterOut(SemesterBase):
+    id: int
+    is_current: bool
+    is_legacy_migrated: bool
+    archived_at: Optional[datetime] = None
+    created_at: datetime
+    updated_at: datetime
+    regulation_profile_name: Optional[str] = None
+    regulation_version_label: Optional[str] = None
+    subjects_count: int = 0
+    assignments_count: int = 0
+    exams_count: int = 0
+    attendance_count: int = 0
+    notes_count: int = 0
+    calendar_events_count: int = 0
+
+    model_config = ConfigDict(from_attributes=True)
+
+
+class SemesterDeleteRequest(BaseModel):
+    confirm: bool = False
 
 
 # ===================== SUBJECT SCHEMAS =====================
@@ -16,7 +123,26 @@ class SubjectBase(BaseModel):
     description: Optional[str] = None
     color: str = Field(default="#6366F1")
     instructor: Optional[str] = None
-    credits: int = Field(default=3, ge=0, le=30)
+    credits: float = Field(default=3.0, ge=0.0, le=30.0)
+    category: str = Field(default="theory", min_length=1, max_length=60, pattern=r"^[a-z0-9_-]+$")
+    rule_override: Optional[SubjectRuleOverride] = None
+    attendance_target_override: Optional[float] = Field(None, ge=1.0, le=100.0)
+
+    @field_validator("credits")
+    @classmethod
+    def validate_credits(cls, v: float) -> float:
+        if not math.isfinite(v):
+            raise ValueError("Credits must be a finite number")
+        return round(float(v), 3)
+
+    @field_validator("attendance_target_override")
+    @classmethod
+    def validate_att_override(cls, v: Optional[float]) -> Optional[float]:
+        if v is None:
+            return None
+        if not math.isfinite(v):
+            raise ValueError("Attendance target override must be a finite number")
+        return round(float(v), 2)
 
     @field_validator("code")
     @classmethod
@@ -44,16 +170,38 @@ class SubjectBase(BaseModel):
 
 
 class SubjectCreate(SubjectBase):
-    pass
+    semester_id: Optional[int] = None
 
 
 class SubjectUpdate(BaseModel):
+    semester_id: Optional[int] = None  # Accepted only to reject cross-semester reassignment explicitly
     name: Optional[str] = Field(None, min_length=1, max_length=120)
     code: Optional[str] = Field(None, min_length=1, max_length=30)
     description: Optional[str] = None
     color: Optional[str] = None
     instructor: Optional[str] = None
-    credits: Optional[int] = Field(None, ge=0, le=30)
+    credits: Optional[float] = Field(None, ge=0.0, le=30.0)
+    category: Optional[str] = Field(None, min_length=1, max_length=60, pattern=r"^[a-z0-9_-]+$")
+    rule_override: Optional[SubjectRuleOverride] = None
+    attendance_target_override: Optional[float] = Field(None, ge=1.0, le=100.0)
+
+    @field_validator("credits")
+    @classmethod
+    def validate_credits(cls, v: Optional[float]) -> Optional[float]:
+        if v is None:
+            return None
+        if not math.isfinite(v):
+            raise ValueError("Credits must be a finite number")
+        return round(float(v), 3)
+
+    @field_validator("attendance_target_override")
+    @classmethod
+    def validate_att_override(cls, v: Optional[float]) -> Optional[float]:
+        if v is None:
+            return None
+        if not math.isfinite(v):
+            raise ValueError("Attendance target override must be a finite number")
+        return round(float(v), 2)
 
     @field_validator("code")
     @classmethod
@@ -76,8 +224,18 @@ class SubjectUpdate(BaseModel):
         return v
 
 
-class SubjectOut(SubjectBase):
+class SubjectOut(BaseModel):
     id: int
+    semester_id: int
+    name: str
+    code: str
+    description: Optional[str] = None
+    color: str
+    instructor: Optional[str] = None
+    credits: float
+    category: str = "theory"
+    rule_override_json: Optional[str] = None
+    attendance_target_override: Optional[float] = None
     created_at: datetime
     updated_at: datetime
 
@@ -135,6 +293,7 @@ class ClassSessionUpdate(BaseModel):
 
 class ClassSessionOut(ClassSessionBase):
     id: int
+    semester_id: Optional[int] = None
     subject_name: Optional[str] = None
     subject_code: Optional[str] = None
     subject_color: Optional[str] = None
@@ -175,6 +334,7 @@ class AssignmentUpdate(BaseModel):
 
 class AssignmentOut(AssignmentBase):
     id: int
+    semester_id: Optional[int] = None
     completed_at: Optional[datetime] = None
     created_at: datetime
     updated_at: datetime
@@ -251,6 +411,7 @@ class ExamUpdate(BaseModel):
 
 class ExamOut(ExamBase):
     id: int
+    semester_id: Optional[int] = None
     created_at: datetime
     subject_name: Optional[str] = None
     subject_code: Optional[str] = None
@@ -291,6 +452,7 @@ class AttendanceRecordUpdate(BaseModel):
 
 class AttendanceRecordOut(AttendanceRecordBase):
     id: int
+    semester_id: Optional[int] = None
     created_at: datetime
     subject_name: Optional[str] = None
     subject_code: Optional[str] = None
@@ -308,12 +470,24 @@ class SubjectAttendanceStats(BaseModel):
     absent: int
     excused: int
     cancelled: int
-    total_eligible: int  # attended + absent (cancelled excluded, excused can be counted or excluded)
+    total_eligible: int  # present + absent (+ excused if count_as_attended policy)
     percentage: Optional[float] = None  # None if total_eligible == 0
-    is_warning: bool = False  # percentage < threshold
+    is_warning: bool = False  # exact unrounded ratio < effective threshold
+    target_threshold: Optional[float] = 75.0
+    is_custom_threshold: bool = False
+    safe_to_miss: int = 0
+    classes_needed_to_recover: Optional[int] = 0
+    attendance_deficit: int = 0
+    recovery_feasible: bool = True
+    remaining_scheduled_classes: Optional[int] = None
+    projected_max_percentage: Optional[float] = None
+    achievable_in_remaining: Optional[bool] = None
+    projection_note: Optional[str] = None
+    status_label: str = "no_records"  # on_track | at_risk | no_records | threshold_unconfigured
 
 
 class OverallAttendanceSummary(BaseModel):
+    semester_id: Optional[int] = None
     total_attended: int
     total_absent: int
     total_excused: int
@@ -322,7 +496,45 @@ class OverallAttendanceSummary(BaseModel):
     overall_percentage: Optional[float] = None
     is_warning: bool = False
     warning_threshold: float = 75.0
+    excused_policy: str = "exclude"
+    cancelled_policy: str = "exclude"
+    safe_to_miss: int = 0
+    classes_needed_to_recover: Optional[int] = 0
+    attendance_deficit: int = 0
+    recovery_feasible: bool = True
+    status_label: str = "no_records"
     subjects: List[SubjectAttendanceStats]
+
+
+class AttendanceSimulationRequest(BaseModel):
+    subject_id: Optional[int] = None  # None = simulate overall semester attendance
+    semester_id: Optional[int] = None
+    additional_present: int = Field(default=0, ge=0, le=500)
+    additional_absent: int = Field(default=0, ge=0, le=500)
+    additional_excused: int = Field(default=0, ge=0, le=500)
+    threshold_override: Optional[float] = Field(None, ge=1.0, le=100.0)
+    excused_policy_override: Optional[str] = Field(None, pattern="^(exclude|count_as_attended)$")
+
+
+class AttendanceSimulationOut(BaseModel):
+    is_simulation: bool = True
+    scope: str  # subject | overall
+    subject_id: Optional[int] = None
+    subject_name: Optional[str] = None
+    baseline_attended: int
+    baseline_eligible: int
+    baseline_percentage: Optional[float] = None
+    simulated_attended: int
+    simulated_eligible: int
+    simulated_percentage: Optional[float] = None
+    target_threshold: Optional[float] = None
+    is_below_threshold: bool = False
+    safe_to_miss: int = 0
+    classes_needed_to_recover: Optional[int] = 0
+    attendance_deficit: int = 0
+    recovery_feasible: bool = True
+    status_label: str
+    projection_note: Optional[str] = None
 
 
 # ===================== NOTE SCHEMAS =====================
@@ -343,7 +555,7 @@ class NoteBase(BaseModel):
 
 
 class NoteCreate(NoteBase):
-    pass
+    semester_id: Optional[int] = None
 
 
 class NoteUpdate(BaseModel):
@@ -356,6 +568,7 @@ class NoteUpdate(BaseModel):
 
 class NoteOut(NoteBase):
     id: int
+    semester_id: int
     created_at: datetime
     updated_at: datetime
     subject_name: Optional[str] = None
@@ -391,6 +604,7 @@ class StudentProfileBase(BaseModel):
     academic_year: Optional[str] = Field(None, max_length=20)
     semester: Optional[str] = Field(None, max_length=20)
     university: Optional[str] = Field(None, max_length=200)
+    total_semesters: Optional[int] = Field(None, ge=1, le=20)
 
     attendance_target: float = Field(default=75.0, ge=1.0, le=100.0)
     onboarding_completed: bool = False
@@ -422,6 +636,7 @@ class StudentProfileUpdate(BaseModel):
     academic_year: Optional[str] = Field(None, max_length=20)
     semester: Optional[str] = Field(None, max_length=20)
     university: Optional[str] = Field(None, max_length=200)
+    total_semesters: Optional[int] = Field(None, ge=1, le=20)
 
     attendance_target: Optional[float] = Field(None, ge=1.0, le=100.0)
     onboarding_completed: Optional[bool] = None
@@ -439,6 +654,7 @@ class StudentProfileUpdate(BaseModel):
 
 class StudentProfileOut(StudentProfileBase):
     id: int
+    active_semester_id: Optional[int] = None
     created_at: datetime
     updated_at: datetime
 
@@ -448,7 +664,7 @@ class StudentProfileOut(StudentProfileBase):
 class OnboardingSetupItem(BaseModel):
     name: str
     code: str
-    credits: int = 3
+    credits: float = Field(default=3.0, ge=0.0, le=30.0)
     instructor: Optional[str] = None
     color: str = "#6366F1"
 
@@ -484,7 +700,20 @@ class OnboardingPayload(BaseModel):
     exams: List[OnboardingExamItem] = []
     assignments: List[OnboardingAssignmentItem] = []
     sessions: List[OnboardingScheduleItem] = []
+    semester_start_date: Optional[str] = None
+    semester_end_date: Optional[str] = None
+    academic_mode: Optional[str] = Field(None, pattern="^(basic|advanced)$")
+    graduation_credits_required: Optional[float] = Field(None, gt=0.0, le=1000.0)
 
+    @field_validator("semester_start_date", "semester_end_date")
+    @classmethod
+    def check_sem_dates(cls, v: Optional[str]) -> Optional[str]:
+        if v is None or not v.strip():
+            return None
+        clean = v.strip()
+        if not DATE_REGEX.match(clean):
+            raise ValueError("Semester dates must be YYYY-MM-DD")
+        return clean
 
 
 # ===================== DASHBOARD & SEARCH SCHEMAS =====================
@@ -505,6 +734,7 @@ class NextClassInfo(BaseModel):
 
 class DashboardOverview(BaseModel):
     student_name: str
+    semester: Optional[SemesterOut] = None
     pending_assignments_count: int
     overdue_assignments_count: int
     completed_assignments_count: int
@@ -522,15 +752,19 @@ class DashboardOverview(BaseModel):
 
 
 class SearchItem(BaseModel):
-    entity_type: str  # subject, assignment, exam, note
+    entity_type: str  # subject, assignment, exam, note, semester
     id: int
     title: str
     subtitle: Optional[str] = None
     badge: Optional[str] = None
     color: Optional[str] = None
     url: str
+    semester_id: Optional[int] = None
+    semester_name: Optional[str] = None
 
 
 class SearchResult(BaseModel):
     query: str
+    semester_id: Optional[int] = None
+    all_semesters: bool = False
     results: List[SearchItem]

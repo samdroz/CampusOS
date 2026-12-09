@@ -1,16 +1,41 @@
 import {
+  Semester,
+  SemesterCreatePayload,
+  SemesterUpdatePayload,
   Subject,
   ClassSession,
   Assignment,
   Exam,
   AttendanceRecord,
   OverallAttendanceSummary,
+  AttendanceSimulationResult,
+  CalendarEvent,
+  UnifiedCalendarFeed,
   Note,
   SettingsMap,
   DashboardOverview,
   SearchResult,
   StudentProfile,
   OnboardingPayload,
+  AcademicRegulationProfile,
+  AcademicRegulationProfileCreatePayload,
+  AcademicRegulationVersion,
+  AcademicRulesConfig,
+  AcademicProfileImportPreview,
+  GpaSubjectEntryPayload,
+  GpaPreviewResult,
+  SemesterAcademicRecord,
+  SubjectResult,
+  InternalAssessment,
+  SubjectInternalBreakdown,
+  SemesterPerformanceSummary,
+  InternalExternalPredictorResult,
+  GpaTargetSimulatorResult,
+  AcademicRiskOverview,
+  HistoricalAnalyticsOverview,
+  BackupHistoryEntry,
+  BackupConfig,
+  SemesterImportPreview,
 } from '../types';
 
 let currentBaseUrl = typeof window !== 'undefined' && window.location?.origin && !window.location.origin.startsWith('file:') && window.location.origin !== 'null'
@@ -86,20 +111,262 @@ async function request<T>(endpoint: string, options: RequestInit = {}): Promise<
   return data as T;
 }
 
+function buildQuery(params: Record<string, string | number | boolean | undefined | null>): string {
+  const sp = new URLSearchParams();
+  Object.entries(params).forEach(([k, v]) => {
+    if (v !== undefined && v !== null && v !== '') {
+      sp.append(k, String(v));
+    }
+  });
+  const q = sp.toString();
+  return q ? `?${q}` : '';
+}
+
 export const api = {
-  // Health
+  // Health & Risk / Analytics (Phase 5)
   health: (options?: RequestInit) =>
     request<{ status: string; service: string; version?: string }>('/health', options),
 
+  risks: {
+    overview: (semesterId?: number | null, options?: RequestInit) =>
+      request<AcademicRiskOverview>(
+        `/dashboard/risks${buildQuery({ semester_id: semesterId })}`,
+        options
+      ),
+  },
+
+  analytics: {
+    overview: (params?: { semester_id?: number | null; subject_id?: number | null }, options?: RequestInit) =>
+      request<HistoricalAnalyticsOverview>(
+        `/analytics/overview${buildQuery({
+          semester_id: params?.semester_id,
+          subject_id: params?.subject_id,
+        })}`,
+        options
+      ),
+  },
+
+  // Semesters
+  semesters: {
+    list: (options?: RequestInit) => request<Semester[]>('/semesters', options),
+    active: (options?: RequestInit) => request<Semester>('/semesters/active', options),
+    get: (id: number, options?: RequestInit) => request<Semester>(`/semesters/${id}`, options),
+    create: (data: SemesterCreatePayload) =>
+      request<Semester>('/semesters', {
+        method: 'POST',
+        body: JSON.stringify(data),
+      }),
+    update: (id: number, data: SemesterUpdatePayload) =>
+      request<Semester>(`/semesters/${id}`, {
+        method: 'PUT',
+        body: JSON.stringify(data),
+      }),
+    activate: (id: number) =>
+      request<Semester>(`/semesters/${id}/activate`, {
+        method: 'POST',
+      }),
+    archive: (id: number) =>
+      request<Semester>(`/semesters/${id}/archive`, {
+        method: 'POST',
+      }),
+    reopen: (id: number, setAsCurrent = false) =>
+      request<Semester>(`/semesters/${id}/reopen${buildQuery({ set_as_current: setAsCurrent ? 'true' : undefined })}`, {
+        method: 'POST',
+      }),
+    delete: (id: number, confirm: boolean) =>
+      request<{ status: string; message: string; backup_path?: string | null }>(`/semesters/${id}`, {
+        method: 'DELETE',
+        body: JSON.stringify({ confirm }),
+      }),
+  },
+
+  // Academic Regulations & Profile Sharing (Phase 2)
+  regulations: {
+    list: (options?: RequestInit) =>
+      request<AcademicRegulationProfile[]>('/regulations', options),
+    get: (id: number, options?: RequestInit) =>
+      request<AcademicRegulationProfile>(`/regulations/${id}`, options),
+    create: (data: AcademicRegulationProfileCreatePayload) =>
+      request<AcademicRegulationProfile>('/regulations', {
+        method: 'POST',
+        body: JSON.stringify(data),
+      }),
+    update: (id: number, data: Partial<AcademicRegulationProfileCreatePayload> & { is_archived?: boolean }) =>
+      request<AcademicRegulationProfile>(`/regulations/${id}`, {
+        method: 'PUT',
+        body: JSON.stringify(data),
+      }),
+    delete: (id: number) =>
+      request<void>(`/regulations/${id}`, {
+        method: 'DELETE',
+      }),
+    createVersion: (
+      profileId: number,
+      data: { version_label?: string | null; notes?: string | null; rules: AcademicRulesConfig }
+    ) =>
+      request<AcademicRegulationVersion>(`/regulations/${profileId}/versions`, {
+        method: 'POST',
+        body: JSON.stringify(data),
+      }),
+    updateVersion: (
+      versionId: number,
+      data: { version_label?: string | null; notes?: string | null; rules: AcademicRulesConfig }
+    ) =>
+      request<AcademicRegulationVersion>(`/regulations/versions/${versionId}`, {
+        method: 'PUT',
+        body: JSON.stringify(data),
+      }),
+    lockVersion: (versionId: number) =>
+      request<AcademicRegulationVersion>(`/regulations/versions/${versionId}/lock`, {
+        method: 'POST',
+      }),
+    deleteVersion: (versionId: number) =>
+      request<void>(`/regulations/versions/${versionId}`, {
+        method: 'DELETE',
+      }),
+    assignToSemester: (semesterId: number, regulationVersionId: number | null) =>
+      request<Semester>(`/regulations/semesters/${semesterId}/assign`, {
+        method: 'POST',
+        body: JSON.stringify({ regulation_version_id: regulationVersionId }),
+      }),
+    previewGpa: (
+      versionId: number,
+      payload: {
+        subjects: GpaSubjectEntryPayload[];
+        prior_total_credits?: number;
+        prior_total_grade_points?: number;
+        manual_official_gpa?: number | null;
+      }
+    ) =>
+      request<GpaPreviewResult>(`/regulations/versions/${versionId}/preview-gpa`, {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      }),
+    exportPackage: (
+      profileId: number,
+      options?: { version_id?: number; include_semester_templates?: boolean; include_notes?: boolean }
+    ) =>
+      request<any>(
+        `/regulations/${profileId}/export${buildQuery({
+          version_id: options?.version_id,
+          include_semester_templates: options?.include_semester_templates ? 'true' : undefined,
+          include_notes: options?.include_notes ? 'true' : undefined,
+        })}`
+      ),
+    previewImport: (payload: string) =>
+      request<AcademicProfileImportPreview>('/regulations/import/preview', {
+        method: 'POST',
+        body: JSON.stringify({ payload, conflict_strategy: 'create_new' }),
+      }),
+    commitImport: (payload: string, conflictStrategy: 'create_new' | 'new_version' | 'reject') =>
+      request<AcademicRegulationProfile>('/regulations/import', {
+        method: 'POST',
+        body: JSON.stringify({ payload, conflict_strategy: conflictStrategy }),
+      }),
+  },
+
+  // Academic Performance, Results, Internal Marks & Predictors (Phase 3)
+  performance: {
+    getSummary: (semesterId: number, options?: RequestInit) =>
+      request<SemesterPerformanceSummary>(`/performance/semesters/${semesterId}/summary`, options),
+    getAcademicRecord: (semesterId: number, options?: RequestInit) =>
+      request<SemesterAcademicRecord>(`/performance/semesters/${semesterId}/record`, options),
+    upsertAcademicRecord: (semesterId: number, data: Partial<SemesterAcademicRecord>) =>
+      request<SemesterAcademicRecord>(`/performance/semesters/${semesterId}/record`, {
+        method: 'PUT',
+        body: JSON.stringify(data),
+      }),
+    listResults: (params?: { semester_id?: number | null; subject_id?: number }, options?: RequestInit) =>
+      request<SubjectResult[]>(
+        `/performance/results${buildQuery({
+          semester_id: params?.semester_id,
+          subject_id: params?.subject_id,
+        })}`,
+        options
+      ),
+    createResult: (data: Partial<SubjectResult>) =>
+      request<SubjectResult>('/performance/results', {
+        method: 'POST',
+        body: JSON.stringify(data),
+      }),
+    updateResult: (id: number, data: Partial<SubjectResult>) =>
+      request<SubjectResult>(`/performance/results/${id}`, {
+        method: 'PUT',
+        body: JSON.stringify(data),
+      }),
+    deleteResult: (id: number) =>
+      request<void>(`/performance/results/${id}`, {
+        method: 'DELETE',
+      }),
+    listAssessments: (params?: { semester_id?: number | null; subject_id?: number }, options?: RequestInit) =>
+      request<InternalAssessment[]>(
+        `/performance/assessments${buildQuery({
+          semester_id: params?.semester_id,
+          subject_id: params?.subject_id,
+        })}`,
+        options
+      ),
+    createAssessment: (data: Partial<InternalAssessment>) =>
+      request<InternalAssessment>('/performance/assessments', {
+        method: 'POST',
+        body: JSON.stringify(data),
+      }),
+    updateAssessment: (id: number, data: Partial<InternalAssessment>) =>
+      request<InternalAssessment>(`/performance/assessments/${id}`, {
+        method: 'PUT',
+        body: JSON.stringify(data),
+      }),
+    deleteAssessment: (id: number) =>
+      request<void>(`/performance/assessments/${id}`, {
+        method: 'DELETE',
+      }),
+    getInternalBreakdowns: (semesterId: number, options?: RequestInit) =>
+      request<SubjectInternalBreakdown[]>(
+        `/performance/semesters/${semesterId}/internal-breakdowns`,
+        options
+      ),
+    predictExam: (payload: {
+      subject_id: number;
+      target_overall_percentage?: number | null;
+      target_grade_letter?: string | null;
+      hypothetical_remaining_internal_percentage?: number | null;
+      hypothetical_external_percentage?: number | null;
+    }) =>
+      request<InternalExternalPredictorResult>('/performance/predict/exam', {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      }),
+    simulateGpaTarget: (payload: {
+      semester_id: number;
+      hypothetical_courses: Array<{
+        code: string;
+        name: string;
+        credits: number;
+        grade_letter?: string | null;
+        grade_point?: number | null;
+        is_passed?: boolean;
+      }>;
+      target_cgpa?: number | null;
+      future_credits?: number | null;
+    }) =>
+      request<GpaTargetSimulatorResult>('/performance/predict/gpa-target', {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      }),
+  },
+
   // Dashboard
   dashboard: {
-    get: () => request<DashboardOverview>('/dashboard'),
+    get: (semesterId?: number | null, options?: RequestInit) =>
+      request<DashboardOverview>(`/dashboard${buildQuery({ semester_id: semesterId })}`, options),
   },
 
   // Subjects
   subjects: {
-    list: () => request<Subject[]>('/subjects'),
-    get: (id: number) => request<Subject>(`/subjects/${id}`),
+    list: (semesterId?: number | null, options?: RequestInit) =>
+      request<Subject[]>(`/subjects${buildQuery({ semester_id: semesterId })}`, options),
+    get: (id: number, semesterId?: number | null) =>
+      request<Subject>(`/subjects/${id}${buildQuery({ semester_id: semesterId })}`),
     create: (data: Partial<Subject>) =>
       request<Subject>('/subjects', {
         method: 'POST',
@@ -118,13 +385,15 @@ export const api = {
 
   // Timetable Class Sessions
   sessions: {
-    list: (params?: { day_of_week?: number; subject_id?: number }) => {
-      const sp = new URLSearchParams();
-      if (params?.day_of_week !== undefined) sp.append('day_of_week', params.day_of_week.toString());
-      if (params?.subject_id !== undefined) sp.append('subject_id', params.subject_id.toString());
-      const query = sp.toString() ? `?${sp.toString()}` : '';
-      return request<ClassSession[]>(`/sessions${query}`);
-    },
+    list: (params?: { semester_id?: number | null; day_of_week?: number; subject_id?: number }, options?: RequestInit) =>
+      request<ClassSession[]>(
+        `/sessions${buildQuery({
+          semester_id: params?.semester_id,
+          day_of_week: params?.day_of_week,
+          subject_id: params?.subject_id,
+        })}`,
+        options
+      ),
     get: (id: number) => request<ClassSession>(`/sessions/${id}`),
     create: (data: Partial<ClassSession>) =>
       request<ClassSession>('/sessions', {
@@ -144,24 +413,30 @@ export const api = {
 
   // Assignments
   assignments: {
-    list: (params?: {
-      status?: string;
-      subject_id?: number;
-      priority?: string;
-      search?: string;
-      sort_by?: string;
-      sort_order?: string;
-    }) => {
-      const sp = new URLSearchParams();
-      if (params?.status) sp.append('status', params.status);
-      if (params?.subject_id) sp.append('subject_id', params.subject_id.toString());
-      if (params?.priority) sp.append('priority', params.priority);
-      if (params?.search) sp.append('search', params.search);
-      if (params?.sort_by) sp.append('sort_by', params.sort_by);
-      if (params?.sort_order) sp.append('sort_order', params.sort_order);
-      const query = sp.toString() ? `?${sp.toString()}` : '';
-      return request<Assignment[]>(`/assignments${query}`);
-    },
+    list: (
+      params?: {
+        semester_id?: number | null;
+        status?: string;
+        subject_id?: number;
+        priority?: string;
+        search?: string;
+        sort_by?: string;
+        sort_order?: string;
+      },
+      options?: RequestInit
+    ) =>
+      request<Assignment[]>(
+        `/assignments${buildQuery({
+          semester_id: params?.semester_id,
+          status: params?.status,
+          subject_id: params?.subject_id,
+          priority: params?.priority,
+          search: params?.search,
+          sort_by: params?.sort_by,
+          sort_order: params?.sort_order,
+        })}`,
+        options
+      ),
     get: (id: number) => request<Assignment>(`/assignments/${id}`),
     create: (data: Partial<Assignment>) =>
       request<Assignment>('/assignments', {
@@ -181,13 +456,15 @@ export const api = {
 
   // Examinations
   exams: {
-    list: (params?: { subject_id?: number; is_past?: boolean }) => {
-      const sp = new URLSearchParams();
-      if (params?.subject_id) sp.append('subject_id', params.subject_id.toString());
-      if (params?.is_past !== undefined) sp.append('is_past', params.is_past.toString());
-      const query = sp.toString() ? `?${sp.toString()}` : '';
-      return request<Exam[]>(`/exams${query}`);
-    },
+    list: (params?: { semester_id?: number | null; subject_id?: number; is_past?: boolean }, options?: RequestInit) =>
+      request<Exam[]>(
+        `/exams${buildQuery({
+          semester_id: params?.semester_id,
+          subject_id: params?.subject_id,
+          is_past: params?.is_past,
+        })}`,
+        options
+      ),
     get: (id: number) => request<Exam>(`/exams/${id}`),
     create: (data: Partial<Exam>) =>
       request<Exam>('/exams', {
@@ -207,16 +484,22 @@ export const api = {
 
   // Attendance
   attendance: {
-    list: (params?: { subject_id?: number; status?: string; date_from?: string; date_to?: string }) => {
-      const sp = new URLSearchParams();
-      if (params?.subject_id) sp.append('subject_id', params.subject_id.toString());
-      if (params?.status) sp.append('status', params.status);
-      if (params?.date_from) sp.append('date_from', params.date_from);
-      if (params?.date_to) sp.append('date_to', params.date_to);
-      const query = sp.toString() ? `?${sp.toString()}` : '';
-      return request<AttendanceRecord[]>(`/attendance${query}`);
-    },
-    summary: () => request<OverallAttendanceSummary>('/attendance/summary'),
+    list: (
+      params?: { semester_id?: number | null; subject_id?: number; status?: string; date_from?: string; date_to?: string },
+      options?: RequestInit
+    ) =>
+      request<AttendanceRecord[]>(
+        `/attendance${buildQuery({
+          semester_id: params?.semester_id,
+          subject_id: params?.subject_id,
+          status: params?.status,
+          date_from: params?.date_from,
+          date_to: params?.date_to,
+        })}`,
+        options
+      ),
+    summary: (semesterId?: number | null, options?: RequestInit) =>
+      request<OverallAttendanceSummary>(`/attendance/summary${buildQuery({ semester_id: semesterId })}`, options),
     record: (data: Partial<AttendanceRecord>) =>
       request<AttendanceRecord>('/attendance', {
         method: 'POST',
@@ -231,18 +514,81 @@ export const api = {
       request<void>(`/attendance/${id}`, {
         method: 'DELETE',
       }),
+    simulate: (data: {
+      subject_id?: number | null;
+      semester_id?: number | null;
+      additional_present?: number;
+      additional_absent?: number;
+      additional_excused?: number;
+      threshold_override?: number | null;
+      excused_policy_override?: 'exclude' | 'count_as_attended' | null;
+    }) =>
+      request<AttendanceSimulationResult>('/attendance/simulate', {
+        method: 'POST',
+        body: JSON.stringify(data),
+      }),
+  },
+
+  // Unified Academic Calendar (Phase 4)
+  calendar: {
+    feed: (
+      params?: {
+        semester_id?: number | null;
+        all_semesters?: boolean;
+        date_from?: string;
+        date_to?: string;
+        categories?: string;
+        subject_id?: number | null;
+      },
+      options?: RequestInit
+    ) =>
+      request<UnifiedCalendarFeed>(
+        `/calendar/feed${buildQuery({
+          semester_id: params?.all_semesters ? undefined : params?.semester_id,
+          all_semesters: params?.all_semesters ? 'true' : undefined,
+          date_from: params?.date_from,
+          date_to: params?.date_to,
+          categories: params?.categories,
+          subject_id: params?.subject_id,
+        })}`,
+        options
+      ),
+    listEvents: (params?: { semester_id?: number | null; event_type?: string }, options?: RequestInit) =>
+      request<CalendarEvent[]>(
+        `/calendar/events${buildQuery({
+          semester_id: params?.semester_id,
+          event_type: params?.event_type,
+        })}`,
+        options
+      ),
+    createEvent: (data: Partial<CalendarEvent>) =>
+      request<CalendarEvent>('/calendar/events', {
+        method: 'POST',
+        body: JSON.stringify(data),
+      }),
+    updateEvent: (id: number, data: Partial<CalendarEvent>) =>
+      request<CalendarEvent>(`/calendar/events/${id}`, {
+        method: 'PUT',
+        body: JSON.stringify(data),
+      }),
+    deleteEvent: (id: number) =>
+      request<void>(`/calendar/events/${id}`, {
+        method: 'DELETE',
+      }),
   },
 
   // Notes
   notes: {
-    list: (params?: { subject_id?: number; tag?: string; search?: string }) => {
-      const sp = new URLSearchParams();
-      if (params?.subject_id) sp.append('subject_id', params.subject_id.toString());
-      if (params?.tag) sp.append('tag', params.tag);
-      if (params?.search) sp.append('search', params.search);
-      const query = sp.toString() ? `?${sp.toString()}` : '';
-      return request<Note[]>(`/notes${query}`);
-    },
+    list: (params?: { semester_id?: number | null; subject_id?: number; tag?: string; search?: string }, options?: RequestInit) =>
+      request<Note[]>(
+        `/notes${buildQuery({
+          semester_id: params?.semester_id,
+          subject_id: params?.subject_id,
+          tag: params?.tag,
+          search: params?.search,
+        })}`,
+        options
+      ),
     get: (id: number) => request<Note>(`/notes/${id}`),
     create: (data: Partial<Note>) =>
       request<Note>('/notes', {
@@ -262,7 +608,7 @@ export const api = {
 
   // Settings
   settings: {
-    get: () => request<SettingsMap>('/settings'),
+    get: (options?: RequestInit) => request<SettingsMap>('/settings', options),
     update: (data: Partial<SettingsMap>) =>
       request<SettingsMap>('/settings', {
         method: 'POST',
@@ -272,7 +618,7 @@ export const api = {
 
   // Student Profile & Onboarding
   profile: {
-    get: () => request<StudentProfile>('/profile'),
+    get: (options?: RequestInit) => request<StudentProfile>('/profile', options),
     update: (data: Partial<StudentProfile>) =>
       request<StudentProfile>('/profile', {
         method: 'PUT',
@@ -295,9 +641,16 @@ export const api = {
   },
 
   // Search
-  search: (q: string) => request<SearchResult>(`/search?q=${encodeURIComponent(q)}`),
+  search: (q: string, options?: { semester_id?: number | null; all_semesters?: boolean }) =>
+    request<SearchResult>(
+      `/search${buildQuery({
+        q,
+        semester_id: options?.all_semesters ? undefined : options?.semester_id,
+        all_semesters: options?.all_semesters ? 'true' : undefined,
+      })}`
+    ),
 
-  // Backup & Demo
+  // Backup & Demo (Phase 5 extended)
   backup: {
     export: () => request<any>('/export'),
     import: (data: any) =>
@@ -305,11 +658,56 @@ export const api = {
         method: 'POST',
         body: JSON.stringify(data),
       }),
-    seed: () =>
+    seed: (semesterId?: number | null) =>
       request<{ status: string; message: string; counts: any }>('/seed', {
         method: 'POST',
-        body: JSON.stringify({ confirm: true }),
+        body: JSON.stringify({ confirm: true, ...(semesterId ? { semester_id: semesterId } : {}) }),
       }),
+    history: () => request<BackupHistoryEntry[]>('/backup/history'),
+    config: () => request<BackupConfig>('/backup/config'),
+    updateConfig: (data: Partial<{
+      auto_backup_enabled: boolean;
+      auto_backup_interval_hours: number;
+      backup_retention_count: number;
+      custom_backup_dir: string;
+    }>) =>
+      request<BackupConfig>('/backup/config', {
+        method: 'PUT',
+        body: JSON.stringify(data),
+      }),
+    createSnapshot: (data: { format_type: 'sqlite' | 'json'; notes?: string }) =>
+      request<BackupHistoryEntry>('/backup/create', {
+        method: 'POST',
+        body: JSON.stringify(data),
+      }),
+    restoreSnapshot: (historyId: number) =>
+      request<{ status: string; detail: any }>(`/backup/restore-snapshot/${historyId}`, {
+        method: 'POST',
+      }),
+    deleteHistory: (historyId: number) =>
+      request<void>(`/backup/history/${historyId}`, {
+        method: 'DELETE',
+      }),
+    exportSemester: (semesterId: number) =>
+      request<any>(`/backup/semesters/${semesterId}/export`),
+    previewSemesterImport: (payload: string) =>
+      request<SemesterImportPreview>('/backup/semesters/import/preview', {
+        method: 'POST',
+        body: JSON.stringify({ payload }),
+      }),
+    commitSemesterImport: (data: {
+      payload: string;
+      confirm: boolean;
+      conflict_mode?: 'create_new' | 'rename';
+      custom_semester_name?: string | null;
+    }) =>
+      request<{ semester_id: number; semester_name: string; subjects_count: number }>(
+        '/backup/semesters/import',
+        {
+          method: 'POST',
+          body: JSON.stringify(data),
+        }
+      ),
   },
 
   // Diagnostic Onboarding Logging

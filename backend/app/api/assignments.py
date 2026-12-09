@@ -3,10 +3,13 @@ from sqlalchemy.orm import Session
 from datetime import datetime
 from typing import List, Optional
 from backend.app.core.database import get_db
+from backend.app.core.security import verify_csrf_protection
 from backend.app.models.models import Assignment, Subject
 from backend.app.schemas.schemas import AssignmentCreate, AssignmentUpdate, AssignmentOut
+from backend.app.services.semester_service import ensure_subject_writable, resolve_semester
 
 router = APIRouter(prefix="/assignments", tags=["Assignments"])
+
 
 def assignment_to_out(a: Assignment, today_str: str) -> AssignmentOut:
     is_completed = (a.status == "completed")
@@ -16,6 +19,7 @@ def assignment_to_out(a: Assignment, today_str: str) -> AssignmentOut:
     return AssignmentOut(
         id=a.id,
         subject_id=a.subject_id,
+        semester_id=a.subject.semester_id if a.subject else None,
         title=a.title,
         description=a.description,
         due_date=a.due_date,
@@ -30,18 +34,24 @@ def assignment_to_out(a: Assignment, today_str: str) -> AssignmentOut:
         is_overdue=is_overdue,
     )
 
+
 @router.get("", response_model=List[AssignmentOut])
 def get_assignments(
+    semester_id: Optional[int] = Query(None),
     status_filter: Optional[str] = Query(None, alias="status"),
     subject_id: Optional[int] = None,
     priority: Optional[str] = None,
     search: Optional[str] = None,
     sort_by: str = Query("due_date", pattern="^(due_date|created_at|priority)$"),
     sort_order: str = Query("asc", pattern="^(asc|desc)$"),
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db),
 ):
+    sem = resolve_semester(db, semester_id, create_if_missing=False)
+    if not sem:
+        return []
+
     today_str = datetime.now().strftime("%Y-%m-%d")
-    query = db.query(Assignment).join(Subject)
+    query = db.query(Assignment).join(Subject).filter(Subject.semester_id == sem.id)
 
     if status_filter:
         query = query.filter(Assignment.status == status_filter)
@@ -55,22 +65,24 @@ def get_assignments(
             (Assignment.title.ilike(search_pattern)) | (Assignment.description.ilike(search_pattern))
         )
 
-    # Sorting
     if sort_by == "due_date":
         order_col = Assignment.due_date.desc() if sort_order == "desc" else Assignment.due_date.asc()
     elif sort_by == "created_at":
         order_col = Assignment.created_at.desc() if sort_order == "desc" else Assignment.created_at.asc()
-    else:  # priority
+    else:
         order_col = Assignment.priority.desc() if sort_order == "desc" else Assignment.priority.asc()
 
     assignments = query.order_by(order_col).all()
     return [assignment_to_out(a, today_str) for a in assignments]
 
-@router.post("", response_model=AssignmentOut, status_code=status.HTTP_201_CREATED)
+
+@router.post("", response_model=AssignmentOut, status_code=status.HTTP_201_CREATED, dependencies=[Depends(verify_csrf_protection)])
 def create_assignment(data: AssignmentCreate, db: Session = Depends(get_db)):
     subject = db.query(Subject).filter(Subject.id == data.subject_id).first()
     if not subject:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Subject not found")
+
+    ensure_subject_writable(db, subject)
 
     completed_at = datetime.utcnow() if data.status == "completed" else None
     assignment = Assignment(
@@ -88,24 +100,37 @@ def create_assignment(data: AssignmentCreate, db: Session = Depends(get_db)):
     today_str = datetime.now().strftime("%Y-%m-%d")
     return assignment_to_out(assignment, today_str)
 
+
 @router.get("/{assignment_id}", response_model=AssignmentOut)
-def get_assignment(assignment_id: int, db: Session = Depends(get_db)):
+def get_assignment(
+    assignment_id: int,
+    semester_id: Optional[int] = Query(None),
+    db: Session = Depends(get_db),
+):
     assignment = db.query(Assignment).filter(Assignment.id == assignment_id).first()
-    if not assignment:
+    if not assignment or (semester_id is not None and assignment.subject and assignment.subject.semester_id != semester_id):
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Assignment not found")
     today_str = datetime.now().strftime("%Y-%m-%d")
     return assignment_to_out(assignment, today_str)
 
-@router.put("/{assignment_id}", response_model=AssignmentOut)
+
+@router.put("/{assignment_id}", response_model=AssignmentOut, dependencies=[Depends(verify_csrf_protection)])
 def update_assignment(assignment_id: int, data: AssignmentUpdate, db: Session = Depends(get_db)):
     assignment = db.query(Assignment).filter(Assignment.id == assignment_id).first()
-    if not assignment:
+    if not assignment or not assignment.subject:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Assignment not found")
 
-    if data.subject_id is not None:
+    ensure_subject_writable(db, assignment.subject)
+
+    if data.subject_id is not None and data.subject_id != assignment.subject_id:
         subject = db.query(Subject).filter(Subject.id == data.subject_id).first()
         if not subject:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Subject not found")
+        if subject.semester_id != assignment.subject.semester_id:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Cannot reassign an assignment to a subject in another semester.",
+            )
         assignment.subject_id = data.subject_id
 
     if data.title is not None:
@@ -128,11 +153,13 @@ def update_assignment(assignment_id: int, data: AssignmentUpdate, db: Session = 
     today_str = datetime.now().strftime("%Y-%m-%d")
     return assignment_to_out(assignment, today_str)
 
-@router.delete("/{assignment_id}", status_code=status.HTTP_204_NO_CONTENT)
+
+@router.delete("/{assignment_id}", status_code=status.HTTP_204_NO_CONTENT, dependencies=[Depends(verify_csrf_protection)])
 def delete_assignment(assignment_id: int, db: Session = Depends(get_db)):
     assignment = db.query(Assignment).filter(Assignment.id == assignment_id).first()
-    if not assignment:
+    if not assignment or not assignment.subject:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Assignment not found")
+    ensure_subject_writable(db, assignment.subject)
     db.delete(assignment)
     db.commit()
     return None

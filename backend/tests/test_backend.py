@@ -377,9 +377,18 @@ def test_19_appropriate_http_error_codes(client):
 
 def test_20_restart_persistence():
     """20. Restart persistence: data persists on SQLite storage after connection reset"""
+    from backend.app.services.semester_service import get_or_create_active_semester
+
     # Open fresh session to the test SQLite database
     db = TestingSessionLocal()
-    new_subj = Subject(name="Persistent Subject", code="PERSIST101", color="#3B82F6", credits=3)
+    active_sem = get_or_create_active_semester(db)
+    new_subj = Subject(
+        semester_id=active_sem.id,
+        name="Persistent Subject",
+        code="PERSIST101",
+        color="#3B82F6",
+        credits=3,
+    )
     db.add(new_subj)
     db.commit()
     created_id = new_subj.id

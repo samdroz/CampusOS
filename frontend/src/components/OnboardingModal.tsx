@@ -4,24 +4,21 @@ import {
   ShieldCheck,
   User,
   BookOpen,
-  Calendar,
   CheckCircle2,
   ArrowRight,
   ArrowLeft,
   Plus,
   Trash2,
   Sparkles,
-  Layers,
-  FileText,
 } from 'lucide-react';
 import {
   StudentProfile,
   OnboardingSubjectInput,
   OnboardingExamInput,
   OnboardingAssignmentInput,
-  OnboardingScheduleInput,
   OnboardingPayload,
 } from '../types';
+import { CampusOSLogo } from './CampusOSLogo';
 import { api } from '../api/client';
 
 interface OnboardingModalProps {
@@ -57,6 +54,12 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
     onboarding_completed: false,
   });
 
+  // Lifecycle & rules setup (optional & skippable)
+  const [semesterStartDate, setSemesterStartDate] = useState('');
+  const [semesterEndDate, setSemesterEndDate] = useState('');
+  const [academicMode, setAcademicMode] = useState<'basic' | 'advanced'>('basic');
+  const [graduationCreditsRequired, setGraduationCreditsRequired] = useState('');
+
   // Subjects - start empty, student configures their own
   const [subjects, setSubjects] = useState<OnboardingSubjectInput[]>([]);
   const [newSubName, setNewSubName] = useState('');
@@ -89,14 +92,15 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
 
   const handleAddSubject = () => {
     if (!newSubName.trim() || !newSubCode.trim()) return;
-    const colors = ['#6366F1', '#10B981', '#F59E0B', '#EC4899', '#8B5CF6', '#3B82F6'];
+    const colors = ['#2563eb', '#4cc38a', '#f59e0b', '#e5484d', '#8b5cf6', '#0891b2'];
     const chosenColor = colors[subjects.length % colors.length];
+    const parsedCredits = parseFloat(newSubCredits);
     setSubjects([
       ...subjects,
       {
         name: newSubName.trim(),
         code: newSubCode.trim().toUpperCase(),
-        credits: parseInt(newSubCredits) || 3,
+        credits: Number.isFinite(parsedCredits) ? Math.max(0, parsedCredits) : 3,
         instructor: newSubInstructor.trim() || undefined,
         color: chosenColor,
       },
@@ -156,6 +160,10 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
         });
       }
 
+      const parsedGradCredits = graduationCreditsRequired.trim()
+        ? parseFloat(graduationCreditsRequired)
+        : null;
+
       const payload: OnboardingPayload = {
         profile: {
           ...profile,
@@ -166,6 +174,13 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
         exams: examsPayload,
         assignments: assignmentsPayload,
         sessions: [],
+        semester_start_date: semesterStartDate.trim() || null,
+        semester_end_date: semesterEndDate.trim() || null,
+        academic_mode: academicMode,
+        graduation_credits_required:
+          parsedGradCredits && Number.isFinite(parsedGradCredits) && parsedGradCredits > 0
+            ? parsedGradCredits
+            : null,
       };
 
       await api.profile.completeOnboarding(payload);
@@ -184,20 +199,18 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
       role="dialog"
       aria-modal="true"
       aria-label="Welcome to CampusOS"
-      className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-black/80 backdrop-blur-md animate-fadeIn"
+      className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-black/60 animate-fadeIn"
     >
-      <div className="w-full max-w-2xl bg-white dark:bg-[#111726] border border-border-default rounded-2xl shadow-2xl overflow-hidden flex flex-col max-h-[90vh]">
+      <div className="w-full max-w-2xl bg-surface border border-border-default rounded-xl shadow-xl overflow-hidden flex flex-col max-h-[90vh]">
         {/* Progress Header */}
         <div className="px-6 py-4 border-b border-border-subtle flex items-center justify-between bg-surface-elevated">
           <div className="flex items-center gap-2.5">
-            <div className="w-8 h-8 rounded-lg bg-accent flex items-center justify-center text-white font-bold text-sm shadow-sm">
-              <GraduationCap className="w-5 h-5" />
-            </div>
+            <CampusOSLogo className="w-7 h-7 rounded-md" size={28} />
             <div>
-              <h2 className="text-sm font-semibold text-txt-primary">
+              <h2 className="text-xs font-medium text-txt-primary">
                 CampusOS Setup
               </h2>
-              <p className="text-xs text-txt-secondary">
+              <p className="text-[11px] text-txt-secondary">
                 {step === 0 && 'Welcome to CampusOS'}
                 {step === 1 && 'Step 1 of 4: Personal Profile'}
                 {step === 2 && 'Step 2 of 4: Academic Profile'}
@@ -212,7 +225,7 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
               {[1, 2, 3, 4].map((i) => (
                 <div
                   key={i}
-                  className={`w-6 h-1.5 rounded-full transition-all duration-300 ${
+                  className={`w-6 h-1 rounded-full transition-colors duration-200 ${
                     step >= i ? 'bg-accent' : 'bg-border-subtle'
                   }`}
                 />
@@ -222,9 +235,9 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
         </div>
 
         {/* Content Body */}
-        <div className="p-6 overflow-y-auto flex-1 bg-white dark:bg-[#111726]">
+        <div className="p-6 overflow-y-auto flex-1 bg-surface">
           {error && (
-            <div className="mb-4 p-3 bg-semantic-danger/10 border border-semantic-danger/30 rounded-xl text-xs text-semantic-danger">
+            <div className="mb-4 p-3 bg-semantic-danger-subtle border border-semantic-danger/20 rounded-lg text-xs text-semantic-danger">
               {error}
             </div>
           )}
@@ -232,46 +245,46 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
           {/* STEP 0: Welcome Screen */}
           {step === 0 && (
             <div className="text-center py-4 space-y-6">
-              <div className="w-16 h-16 mx-auto rounded-2xl bg-accent-subtle border border-accent/20 flex items-center justify-center text-accent shadow-sm">
-                <Sparkles className="w-8 h-8" />
+              <div className="w-12 h-12 mx-auto rounded-xl bg-surface-elevated border border-border-default flex items-center justify-center text-accent">
+                <Sparkles className="w-6 h-6" />
               </div>
 
               <div>
-                <h1 className="text-2xl font-bold text-txt-primary tracking-tight">
+                <h1 className="text-xl font-medium text-txt-primary tracking-tight">
                   Welcome to CampusOS
                 </h1>
-                <p className="mt-2 text-sm text-txt-secondary max-w-md mx-auto leading-relaxed">
+                <p className="mt-1.5 text-xs text-txt-secondary max-w-md mx-auto leading-relaxed">
                   Your academic life, organized in one place. Your data stays on your device.
                 </p>
               </div>
 
               {/* Privacy Banner */}
-              <div className="p-4 rounded-xl bg-surface-elevated border border-border-subtle text-left flex items-start gap-3">
-                <ShieldCheck className="w-5 h-5 text-semantic-success shrink-0 mt-0.5" />
+              <div className="p-4 rounded-lg bg-surface-elevated border border-border-subtle text-left flex items-start gap-3">
+                <ShieldCheck className="w-4 h-4 text-semantic-success shrink-0 mt-0.5" />
                 <div className="text-xs text-txt-secondary leading-relaxed">
-                  <span className="font-semibold text-txt-primary block mb-0.5">
+                  <span className="font-medium text-txt-primary block mb-0.5">
                     Offline & Strictly Local Privacy
                   </span>
                   CampusOS stores all personal records, subjects, timetable, and notes directly on your computer in an offline SQLite database. No external cloud databases, no tracking, and no internet required for normal use.
                 </div>
               </div>
 
-              <div className="pt-4 flex flex-col sm:flex-row items-center justify-center gap-3">
+              <div className="pt-2 flex flex-col sm:flex-row items-center justify-center gap-3">
                 <button
                   type="button"
                   onClick={() => {
                     api.debug.log('ONBOARDING_START_CLICKED', 'Student clicked Start Setup');
                     setStep(1);
                   }}
-                  className="w-full sm:w-auto px-6 py-2.5 rounded-xl bg-accent hover:bg-accent-hover text-white font-medium text-sm flex items-center justify-center gap-2 shadow-sm transition-colors"
+                  className="w-full sm:w-auto px-5 py-2 rounded-lg bg-accent hover:bg-accent-hover text-white font-medium text-xs flex items-center justify-center gap-1.5 transition-colors"
                 >
-                  Start Setup <ArrowRight className="w-4 h-4" />
+                  Start Setup <ArrowRight className="w-3.5 h-3.5" />
                 </button>
                 <button
                   type="button"
                   onClick={handleSkip}
                   disabled={saving}
-                  className="w-full sm:w-auto px-5 py-2.5 rounded-xl border border-border-default text-txt-primary hover:bg-surface-elevated text-sm font-medium transition-colors"
+                  className="w-full sm:w-auto px-4 py-2 rounded-lg border border-border-default text-txt-primary hover:bg-surface-elevated text-xs font-normal transition-colors"
                 >
                   Skip for Now
                 </button>
@@ -283,8 +296,8 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
           {step === 1 && (
             <div className="space-y-4">
               <div className="flex items-center gap-2 mb-2">
-                <User className="w-5 h-5 text-accent" />
-                <h3 className="text-base font-semibold text-txt-primary">
+                <User className="w-4 h-4 text-accent" />
+                <h3 className="text-sm font-medium text-txt-primary">
                   Personal Profile
                 </h3>
               </div>
@@ -292,9 +305,9 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
                 Only your name is required. Sensitive information like passwords, addresses, or phone numbers are never collected.
               </p>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2">
                 <div className="sm:col-span-2">
-                  <label className="block text-xs font-medium text-txt-secondary mb-1">
+                  <label className="block text-xs font-normal text-txt-secondary mb-1">
                     Full Name <span className="text-semantic-danger">*</span>
                   </label>
                   <input
@@ -303,12 +316,12 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
                     value={profile.full_name}
                     onChange={(e) => setProfile({ ...profile, full_name: e.target.value })}
                     placeholder="Enter your full name"
-                    className="w-full px-3.5 py-2 rounded-xl border border-border-default bg-input text-txt-primary text-sm focus:outline-none focus:border-accent focus:ring-1 focus:ring-accent"
+                    className="w-full px-3 py-1.5 rounded-lg border border-border-default bg-input text-txt-primary text-xs focus:outline-none focus:border-accent"
                   />
                 </div>
 
                 <div>
-                  <label className="block text-xs font-medium text-txt-secondary mb-1">
+                  <label className="block text-xs font-normal text-txt-secondary mb-1">
                     Preferred Name (Optional)
                   </label>
                   <input
@@ -316,12 +329,12 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
                     value={profile.preferred_name || ''}
                     onChange={(e) => setProfile({ ...profile, preferred_name: e.target.value })}
                     placeholder="Nickname or preferred name"
-                    className="w-full px-3.5 py-2 rounded-xl border border-border-default bg-input text-txt-primary text-sm focus:outline-none focus:border-accent focus:ring-1 focus:ring-accent"
+                    className="w-full px-3 py-1.5 rounded-lg border border-border-default bg-input text-txt-primary text-xs focus:outline-none focus:border-accent"
                   />
                 </div>
 
                 <div>
-                  <label className="block text-xs font-medium text-txt-secondary mb-1">
+                  <label className="block text-xs font-normal text-txt-secondary mb-1">
                     Student Email (Optional)
                   </label>
                   <input
@@ -329,12 +342,12 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
                     value={profile.email || ''}
                     onChange={(e) => setProfile({ ...profile, email: e.target.value })}
                     placeholder="student@institution.edu"
-                    className="w-full px-3.5 py-2 rounded-xl border border-border-default bg-input text-txt-primary text-sm focus:outline-none focus:border-accent focus:ring-1 focus:ring-accent"
+                    className="w-full px-3 py-1.5 rounded-lg border border-border-default bg-input text-txt-primary text-xs focus:outline-none focus:border-accent"
                   />
                 </div>
 
                 <div>
-                  <label className="block text-xs font-medium text-txt-secondary mb-1">
+                  <label className="block text-xs font-normal text-txt-secondary mb-1">
                     Roll Number (Optional)
                   </label>
                   <input
@@ -342,12 +355,12 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
                     value={profile.roll_number || ''}
                     onChange={(e) => setProfile({ ...profile, roll_number: e.target.value })}
                     placeholder="e.g. 21CS042"
-                    className="w-full px-3.5 py-2 rounded-xl border border-border-default bg-input text-txt-primary text-sm focus:outline-none focus:border-accent focus:ring-1 focus:ring-accent font-mono"
+                    className="w-full px-3 py-1.5 rounded-lg border border-border-default bg-input text-txt-primary text-xs focus:outline-none focus:border-accent font-mono"
                   />
                 </div>
 
                 <div>
-                  <label className="block text-xs font-medium text-txt-secondary mb-1">
+                  <label className="block text-xs font-normal text-txt-secondary mb-1">
                     Register Number (Optional)
                   </label>
                   <input
@@ -355,7 +368,7 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
                     value={profile.register_number || ''}
                     onChange={(e) => setProfile({ ...profile, register_number: e.target.value })}
                     placeholder="e.g. 910021104042"
-                    className="w-full px-3.5 py-2 rounded-xl border border-border-default bg-input text-txt-primary text-sm focus:outline-none focus:border-accent focus:ring-1 focus:ring-accent font-mono"
+                    className="w-full px-3 py-1.5 rounded-lg border border-border-default bg-input text-txt-primary text-xs focus:outline-none focus:border-accent font-mono"
                   />
                 </div>
               </div>
@@ -366,8 +379,8 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
           {step === 2 && (
             <div className="space-y-4">
               <div className="flex items-center gap-2 mb-2">
-                <GraduationCap className="w-5 h-5 text-accent" />
-                <h3 className="text-base font-semibold text-txt-primary">
+                <GraduationCap className="w-4 h-4 text-accent" />
+                <h3 className="text-sm font-medium text-txt-primary">
                   Academic Profile
                 </h3>
               </div>
@@ -375,9 +388,9 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
                 Enter your institution and degree manually. There are no restrictive hardcoded lists.
               </p>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2">
                 <div className="sm:col-span-2">
-                  <label className="block text-xs font-medium text-txt-secondary mb-1">
+                  <label className="block text-xs font-normal text-txt-secondary mb-1">
                     College or Institution Name
                   </label>
                   <input
@@ -385,12 +398,12 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
                     value={profile.institution || ''}
                     onChange={(e) => setProfile({ ...profile, institution: e.target.value })}
                     placeholder="e.g. National Institute of Technology"
-                    className="w-full px-3.5 py-2 rounded-xl border border-border-default bg-input text-txt-primary text-sm focus:outline-none focus:border-accent focus:ring-1 focus:ring-accent"
+                    className="w-full px-3 py-1.5 rounded-lg border border-border-default bg-input text-txt-primary text-xs focus:outline-none focus:border-accent"
                   />
                 </div>
 
                 <div>
-                  <label className="block text-xs font-medium text-txt-secondary mb-1">
+                  <label className="block text-xs font-normal text-txt-secondary mb-1">
                     Degree or Programme
                   </label>
                   <input
@@ -398,12 +411,12 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
                     value={profile.degree || ''}
                     onChange={(e) => setProfile({ ...profile, degree: e.target.value })}
                     placeholder="e.g. B.Tech / B.E. / B.Sc"
-                    className="w-full px-3.5 py-2 rounded-xl border border-border-default bg-input text-txt-primary text-sm focus:outline-none focus:border-accent focus:ring-1 focus:ring-accent"
+                    className="w-full px-3 py-1.5 rounded-lg border border-border-default bg-input text-txt-primary text-xs focus:outline-none focus:border-accent"
                   />
                 </div>
 
                 <div>
-                  <label className="block text-xs font-medium text-txt-secondary mb-1">
+                  <label className="block text-xs font-normal text-txt-secondary mb-1">
                     Department or Branch
                   </label>
                   <input
@@ -411,12 +424,12 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
                     value={profile.department || ''}
                     onChange={(e) => setProfile({ ...profile, department: e.target.value })}
                     placeholder="e.g. Computer Science & Engineering"
-                    className="w-full px-3.5 py-2 rounded-xl border border-border-default bg-input text-txt-primary text-sm focus:outline-none focus:border-accent focus:ring-1 focus:ring-accent"
+                    className="w-full px-3 py-1.5 rounded-lg border border-border-default bg-input text-txt-primary text-xs focus:outline-none focus:border-accent"
                   />
                 </div>
 
                 <div>
-                  <label className="block text-xs font-medium text-txt-secondary mb-1">
+                  <label className="block text-xs font-normal text-txt-secondary mb-1">
                     Current Semester
                   </label>
                   <input
@@ -424,12 +437,12 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
                     value={profile.semester || ''}
                     onChange={(e) => setProfile({ ...profile, semester: e.target.value })}
                     placeholder="e.g. Semester 5"
-                    className="w-full px-3.5 py-2 rounded-xl border border-border-default bg-input text-txt-primary text-sm focus:outline-none focus:border-accent focus:ring-1 focus:ring-accent"
+                    className="w-full px-3 py-1.5 rounded-lg border border-border-default bg-input text-txt-primary text-xs focus:outline-none focus:border-accent"
                   />
                 </div>
 
                 <div>
-                  <label className="block text-xs font-medium text-txt-secondary mb-1">
+                  <label className="block text-xs font-normal text-txt-secondary mb-1">
                     Admission Year (Optional)
                   </label>
                   <input
@@ -437,12 +450,12 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
                     value={profile.admission_year || ''}
                     onChange={(e) => setProfile({ ...profile, admission_year: e.target.value })}
                     placeholder="e.g. 2023"
-                    className="w-full px-3.5 py-2 rounded-xl border border-border-default bg-input text-txt-primary text-sm focus:outline-none focus:border-accent focus:ring-1 focus:ring-accent"
+                    className="w-full px-3 py-1.5 rounded-lg border border-border-default bg-input text-txt-primary text-xs focus:outline-none focus:border-accent"
                   />
                 </div>
 
                 <div>
-                  <label className="block text-xs font-medium text-txt-secondary mb-1">
+                  <label className="block text-xs font-normal text-txt-secondary mb-1">
                     Academic Year
                   </label>
                   <input
@@ -450,12 +463,12 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
                     value={profile.academic_year || ''}
                     onChange={(e) => setProfile({ ...profile, academic_year: e.target.value })}
                     placeholder="e.g. 2024–2025"
-                    className="w-full px-3.5 py-2 rounded-xl border border-border-default bg-input text-txt-primary text-sm focus:outline-none focus:border-accent focus:ring-1 focus:ring-accent"
+                    className="w-full px-3 py-1.5 rounded-lg border border-border-default bg-input text-txt-primary text-xs focus:outline-none focus:border-accent"
                   />
                 </div>
 
                 <div className="sm:col-span-2">
-                  <label className="block text-xs font-medium text-txt-secondary mb-1">
+                  <label className="block text-xs font-normal text-txt-secondary mb-1">
                     University / Affiliated Body (Optional)
                   </label>
                   <input
@@ -463,7 +476,81 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
                     value={profile.university || ''}
                     onChange={(e) => setProfile({ ...profile, university: e.target.value })}
                     placeholder="e.g. Anna University / APJ Abdul Kalam Technological University"
-                    className="w-full px-3.5 py-2 rounded-xl border border-border-default bg-input text-txt-primary text-sm focus:outline-none focus:border-accent focus:ring-1 focus:ring-accent"
+                    className="w-full px-3 py-1.5 rounded-lg border border-border-default bg-input text-txt-primary text-xs focus:outline-none focus:border-accent"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-normal text-txt-secondary mb-1">
+                    Total Semesters in Degree (Optional)
+                  </label>
+                  <input
+                    type="number"
+                    min="1"
+                    max="20"
+                    value={profile.total_semesters ?? ''}
+                    onChange={(e) =>
+                      setProfile({
+                        ...profile,
+                        total_semesters: e.target.value ? parseInt(e.target.value, 10) : null,
+                      })
+                    }
+                    placeholder="e.g. 8"
+                    className="w-full px-3 py-1.5 rounded-lg border border-border-default bg-input text-txt-primary text-xs focus:outline-none focus:border-accent font-mono"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-normal text-txt-secondary mb-1">
+                    Academic Rules Mode (Skippable)
+                  </label>
+                  <select
+                    value={academicMode}
+                    onChange={(e) => setAcademicMode(e.target.value as 'basic' | 'advanced')}
+                    className="w-full px-3 py-1.5 rounded-lg border border-border-default bg-input text-txt-primary text-xs focus:outline-none focus:border-accent"
+                  >
+                    <option value="basic">Basic (Manual GPA / Quick Start)</option>
+                    <option value="advanced">Advanced (Custom Grading Scale &amp; Rules)</option>
+                  </select>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-normal text-txt-secondary mb-1">
+                    Semester Start Date (Optional)
+                  </label>
+                  <input
+                    type="date"
+                    value={semesterStartDate}
+                    onChange={(e) => setSemesterStartDate(e.target.value)}
+                    className="w-full px-3 py-1.5 rounded-lg border border-border-default bg-input text-txt-primary text-xs focus:outline-none focus:border-accent font-mono"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-normal text-txt-secondary mb-1">
+                    Semester End Date (Optional)
+                  </label>
+                  <input
+                    type="date"
+                    value={semesterEndDate}
+                    onChange={(e) => setSemesterEndDate(e.target.value)}
+                    className="w-full px-3 py-1.5 rounded-lg border border-border-default bg-input text-txt-primary text-xs focus:outline-none focus:border-accent font-mono"
+                  />
+                </div>
+
+                <div className="sm:col-span-2">
+                  <label className="block text-xs font-normal text-txt-secondary mb-1">
+                    Graduation Credits Required (Optional)
+                  </label>
+                  <input
+                    type="number"
+                    step="0.5"
+                    min="1"
+                    max="1000"
+                    value={graduationCreditsRequired}
+                    onChange={(e) => setGraduationCreditsRequired(e.target.value)}
+                    placeholder="Leave blank if not needed now (configure anytime in Academic Rules)"
+                    className="w-full px-3 py-1.5 rounded-lg border border-border-default bg-input text-txt-primary text-xs focus:outline-none focus:border-accent font-mono"
                   />
                 </div>
               </div>
@@ -472,10 +559,10 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
 
           {/* STEP 3: Academic Setup */}
           {step === 3 && (
-            <div className="space-y-5">
+            <div className="space-y-4">
               <div className="flex items-center gap-2">
-                <BookOpen className="w-5 h-5 text-accent" />
-                <h3 className="text-base font-semibold text-txt-primary">
+                <BookOpen className="w-4 h-4 text-accent" />
+                <h3 className="text-sm font-medium text-txt-primary">
                   Academic Setup
                 </h3>
               </div>
@@ -484,12 +571,12 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
               </p>
 
               {/* Attendance Target */}
-              <div className="p-4 rounded-xl bg-surface-elevated border border-border-subtle">
-                <div className="flex items-center justify-between mb-2">
-                  <label className="text-xs font-semibold text-txt-primary">
+              <div className="p-3.5 rounded-lg bg-surface-elevated border border-border-subtle">
+                <div className="flex items-center justify-between mb-1.5">
+                  <label className="text-xs font-medium text-txt-primary">
                     Minimum Attendance Target
                   </label>
-                  <span className="text-xs font-bold text-accent">
+                  <span className="text-xs font-mono font-medium text-accent">
                     {profile.attendance_target}%
                   </span>
                 </div>
@@ -508,27 +595,27 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
 
               {/* Subjects List */}
               <div>
-                <label className="block text-xs font-semibold text-txt-primary mb-2">
+                <label className="block text-xs font-medium text-txt-primary mb-2">
                   Enrolled Subjects ({subjects.length})
                 </label>
-                <div className="space-y-2 mb-3 max-h-36 overflow-y-auto pr-1">
+                <div className="space-y-1.5 mb-2.5 max-h-36 overflow-y-auto pr-1">
                   {subjects.map((sub, idx) => (
                     <div
                       key={idx}
-                      className="flex items-center justify-between p-2.5 rounded-xl border border-border-subtle bg-surface text-xs"
+                      className="flex items-center justify-between p-2 rounded-lg border border-border-subtle bg-surface text-xs"
                     >
-                      <div className="flex items-center gap-2">
+                      <div className="flex items-center gap-2 min-w-0">
                         <span
-                          className="w-3 h-3 rounded-full shrink-0"
+                          className="w-2.5 h-2.5 rounded-full shrink-0"
                           style={{ backgroundColor: sub.color }}
                         />
-                        <span className="font-semibold text-txt-primary">
+                        <span className="font-mono font-medium text-txt-primary">
                           {sub.code}
                         </span>
                         <span className="text-txt-secondary truncate max-w-xs">
                           {sub.name}
                         </span>
-                        <span className="text-txt-muted">({sub.credits} cr)</span>
+                        <span className="text-txt-muted text-[11px]">({sub.credits} cr)</span>
                       </div>
                       <button
                         type="button"
@@ -555,12 +642,12 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
                     value={newSubCode}
                     onChange={(e) => setNewSubCode(e.target.value)}
                     placeholder="Code (e.g. CS303)"
-                    className="px-3 py-1.5 rounded-lg border border-border-default bg-input text-xs text-txt-primary uppercase"
+                    className="px-3 py-1.5 rounded-lg border border-border-default bg-input text-xs text-txt-primary uppercase font-mono"
                   />
                   <button
                     type="button"
                     onClick={handleAddSubject}
-                    className="px-3 py-1.5 rounded-lg bg-accent hover:bg-accent-hover text-white font-medium text-xs flex items-center justify-center gap-1 transition-colors"
+                    className="px-3 py-1.5 rounded-lg bg-surface-elevated hover:bg-surface-hover text-txt-primary border border-border-subtle font-medium text-xs flex items-center justify-center gap-1 transition-colors"
                   >
                     <Plus className="w-3.5 h-3.5" /> Add
                   </button>
@@ -569,7 +656,7 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
 
               {/* Optional Upcoming Assessment */}
               <div className="pt-2 border-t border-border-subtle">
-                <label className="block text-xs font-semibold text-txt-primary mb-1">
+                <label className="block text-xs font-medium text-txt-primary mb-1">
                   Add Upcoming Assessment / Exam (Optional)
                 </label>
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
@@ -603,7 +690,7 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
 
               {/* Optional Upcoming Assignment Deadline */}
               <div className="pt-2 border-t border-border-subtle">
-                <label className="block text-xs font-semibold text-txt-primary mb-1">
+                <label className="block text-xs font-medium text-txt-primary mb-1">
                   Add Upcoming Assignment Deadline (Optional)
                 </label>
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
@@ -641,8 +728,8 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
           {step === 4 && (
             <div className="space-y-4">
               <div className="flex items-center gap-2 mb-2">
-                <CheckCircle2 className="w-5 h-5 text-semantic-success" />
-                <h3 className="text-base font-semibold text-txt-primary">
+                <CheckCircle2 className="w-4 h-4 text-semantic-success" />
+                <h3 className="text-sm font-medium text-txt-primary">
                   Review & Confirm Setup
                 </h3>
               </div>
@@ -652,8 +739,8 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
                 {/* Personal Card */}
-                <div className="p-3.5 rounded-xl border border-border-subtle bg-surface-elevated space-y-1.5">
-                  <span className="font-semibold text-txt-primary block border-b border-border-subtle pb-1">
+                <div className="p-3 rounded-lg border border-border-subtle bg-surface-elevated space-y-1.5">
+                  <span className="font-medium text-txt-primary block border-b border-border-subtle pb-1">
                     Student Details
                   </span>
                   <div>
@@ -665,7 +752,7 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
                   {profile.preferred_name && (
                     <div>
                       <span className="text-txt-secondary">Preferred: </span>
-                      <span className="font-medium text-txt-primary">
+                      <span className="text-txt-primary">
                         {profile.preferred_name}
                       </span>
                     </div>
@@ -673,7 +760,7 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
                   {profile.roll_number && (
                     <div>
                       <span className="text-txt-secondary">Roll No: </span>
-                      <span className="font-medium text-txt-primary font-mono">
+                      <span className="text-txt-primary font-mono">
                         {profile.roll_number}
                       </span>
                     </div>
@@ -681,25 +768,25 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
                 </div>
 
                 {/* Academic Card */}
-                <div className="p-3.5 rounded-xl border border-border-subtle bg-surface-elevated space-y-1.5">
-                  <span className="font-semibold text-txt-primary block border-b border-border-subtle pb-1">
+                <div className="p-3 rounded-lg border border-border-subtle bg-surface-elevated space-y-1.5">
+                  <span className="font-medium text-txt-primary block border-b border-border-subtle pb-1">
                     Academic Details
                   </span>
                   <div>
                     <span className="text-txt-secondary">Institution: </span>
-                    <span className="font-medium text-txt-primary">
+                    <span className="text-txt-primary">
                       {profile.institution || 'Configured in app'}
                     </span>
                   </div>
                   <div>
                     <span className="text-txt-secondary">Programme: </span>
-                    <span className="font-medium text-txt-primary">
+                    <span className="text-txt-primary">
                       {profile.degree} {profile.department ? `· ${profile.department}` : ''}
                     </span>
                   </div>
                   <div>
                     <span className="text-txt-secondary">Target: </span>
-                    <span className="font-medium text-accent">
+                    <span className="text-accent font-mono">
                       {profile.attendance_target}% Attendance
                     </span>
                   </div>
@@ -707,19 +794,23 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
               </div>
 
               {/* Subjects Summary */}
-              <div className="p-3.5 rounded-xl border border-border-subtle bg-surface-elevated text-xs">
-                <span className="font-semibold text-txt-primary block mb-2">
+              <div className="p-3 rounded-lg border border-border-subtle bg-surface-elevated text-xs">
+                <span className="font-medium text-txt-primary block mb-2">
                   Enrolled Subjects ({subjects.length})
                 </span>
                 <div className="flex flex-wrap gap-1.5">
-                  {subjects.map((s, idx) => (
-                    <span
-                      key={idx}
-                      className="px-2.5 py-1 rounded-lg bg-surface border border-border-default text-txt-primary font-medium"
-                    >
-                      {s.code}: {s.name}
-                    </span>
-                  ))}
+                  {subjects.length === 0 ? (
+                    <span className="text-txt-muted text-xs">No subjects added yet</span>
+                  ) : (
+                    subjects.map((s, idx) => (
+                      <span
+                        key={idx}
+                        className="px-2 py-0.5 rounded bg-surface border border-border-default text-txt-primary text-xs"
+                      >
+                        {s.code}: {s.name}
+                      </span>
+                    ))
+                  )}
                 </div>
               </div>
             </div>
@@ -728,7 +819,7 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
 
         {/* Footer Navigation Buttons */}
         {step > 0 && (
-          <div className="px-6 py-4 border-t border-border-subtle flex items-center justify-between bg-surface-elevated">
+          <div className="px-6 py-3.5 border-t border-border-subtle flex items-center justify-between bg-surface-elevated">
             <button
               type="button"
               onClick={() => {
@@ -736,7 +827,7 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
                 setStep(step - 1);
               }}
               disabled={saving}
-              className="px-4 py-2 rounded-xl border border-border-default text-txt-primary hover:bg-surface text-xs font-medium flex items-center gap-1.5 transition-colors"
+              className="px-3.5 py-1.5 rounded-lg border border-border-default text-txt-primary hover:bg-surface text-xs font-normal flex items-center gap-1.5 transition-colors"
             >
               <ArrowLeft className="w-3.5 h-3.5" /> Back
             </button>
@@ -753,7 +844,7 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
                   api.debug.log('ONBOARDING_CONTINUE_CLICKED', `Continuing from step ${step} to ${step + 1}`);
                   setStep(step + 1);
                 }}
-                className="px-5 py-2 rounded-xl bg-accent hover:bg-accent-hover text-white font-medium text-xs flex items-center gap-1.5 shadow-sm transition-colors"
+                className="px-4 py-1.5 rounded-lg bg-accent hover:bg-accent-hover text-white font-medium text-xs flex items-center gap-1.5 transition-colors"
               >
                 Continue <ArrowRight className="w-3.5 h-3.5" />
               </button>
@@ -762,13 +853,13 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
                 type="button"
                 onClick={handleFinish}
                 disabled={saving}
-                className="px-6 py-2 rounded-xl bg-accent hover:bg-accent-hover text-white font-medium text-xs flex items-center gap-2 shadow-sm transition-colors"
+                className="px-4 py-1.5 rounded-lg bg-accent hover:bg-accent-hover text-white font-medium text-xs flex items-center gap-1.5 transition-colors"
               >
                 {saving ? (
                   'Saving...'
                 ) : (
                   <>
-                    <CheckCircle2 className="w-4 h-4" /> Launch CampusOS
+                    <CheckCircle2 className="w-3.5 h-3.5" /> Launch CampusOS
                   </>
                 )}
               </button>

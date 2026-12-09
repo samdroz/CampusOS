@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect } from 'react';
 
 interface PageTransitionProps {
   pageKey: string;
@@ -16,9 +16,6 @@ export const PageTransition: React.FC<PageTransitionProps> = ({ pageKey, childre
     outgoing: null,
     current: children,
   });
-
-  const latestChildrenRef = useRef<React.ReactNode>(children);
-  latestChildrenRef.current = children;
 
   // 1. Detect genuine page navigation synchronously during render
   if (pageKey !== prevProps.pageKey) {
@@ -38,8 +35,7 @@ export const PageTransition: React.FC<PageTransitionProps> = ({ pageKey, childre
     }));
   }
 
-  // 2. Smooth 200ms page cross-fade and slide lifecycle
-  // Animate only the page content without any content-covering overlays or blocking screens.
+  // 2. Smooth 180ms page cross-fade and lift lifecycle
   useEffect(() => {
     if (!transitionState.isTransitioning) return;
 
@@ -53,12 +49,12 @@ export const PageTransition: React.FC<PageTransitionProps> = ({ pageKey, childre
       setTransitionState({
         isTransitioning: false,
         outgoing: null,
-        current: latestChildrenRef.current,
+        current: children,
       });
-    }, 200);
+    }, 180);
 
     return () => clearTimeout(timer);
-  }, [transitionState.isTransitioning, prevProps.pageKey]);
+  }, [transitionState.isTransitioning, pageKey, children]);
 
   return (
     <div className="relative w-full min-h-full">
@@ -73,10 +69,10 @@ export const PageTransition: React.FC<PageTransitionProps> = ({ pageKey, childre
         </div>
       )}
 
-      {/* Incoming Destination Page: Visible, interactive, and completely unobstructed */}
+      {/* Incoming Destination Page */}
       <div
         key={`enter-${pageKey}`}
-        className={transitionState.isTransitioning ? "animate-nav-enter w-full min-h-full" : "w-full min-h-full"}
+        className={transitionState.isTransitioning ? 'animate-nav-enter w-full min-h-full' : 'w-full min-h-full'}
       >
         {transitionState.current}
       </div>

@@ -2,16 +2,50 @@ from fastapi import APIRouter, Depends, HTTPException, status, Body, Request
 from sqlalchemy.orm import Session
 from typing import Dict, Any, Optional
 from datetime import datetime
+import re
 from backend.app.core.database import get_db
 from backend.app.core.security import verify_csrf_protection
 from backend.app.models.models import (
-    StudentProfile, Setting, Subject, ClassSession, Assignment, Exam, AttendanceRecord, Note
+    AcademicRegulationProfile, AcademicRegulationVersion,
+    CalendarEvent, InternalAssessment, SemesterAcademicRecord, SubjectResult,
+    StudentProfile, Setting, Semester, Subject, ClassSession, Assignment, Exam, AttendanceRecord, Note
 )
 from backend.app.schemas.schemas import (
-    StudentProfileOut, StudentProfileCreate, StudentProfileUpdate, OnboardingPayload
+    StudentProfileOut, StudentProfileUpdate, OnboardingPayload
+)
+from backend.app.services.semester_service import (
+    ensure_semester_writable,
+    get_active_semester,
+    sync_profile_semester_compat,
 )
 
 router = APIRouter(prefix="/profile", tags=["Student Profile"])
+
+
+def profile_to_out(db: Session, profile: StudentProfile) -> StudentProfileOut:
+    active_sem = get_active_semester(db)
+    return StudentProfileOut(
+        id=profile.id,
+        full_name=profile.full_name,
+        preferred_name=profile.preferred_name,
+        roll_number=profile.roll_number,
+        register_number=profile.register_number,
+        email=profile.email,
+        institution=profile.institution,
+        degree=profile.degree,
+        department=profile.department,
+        admission_year=profile.admission_year,
+        academic_year=profile.academic_year,
+        semester=active_sem.name[:20] if active_sem else profile.semester,
+        university=profile.university,
+        total_semesters=profile.total_semesters,
+        attendance_target=profile.attendance_target,
+        onboarding_completed=profile.onboarding_completed,
+        active_semester_id=active_sem.id if active_sem else None,
+        created_at=profile.created_at,
+        updated_at=profile.updated_at,
+    )
+
 
 def get_or_create_profile(db: Session) -> StudentProfile:
     profile = db.query(StudentProfile).first()
@@ -29,6 +63,7 @@ def get_or_create_profile(db: Session) -> StudentProfile:
             academic_year="",
             semester="",
             university="",
+            total_semesters=None,
             attendance_target=75.0,
             onboarding_completed=False,
         )
@@ -36,6 +71,7 @@ def get_or_create_profile(db: Session) -> StudentProfile:
         db.commit()
         db.refresh(profile)
     return profile
+
 
 def sync_settings_from_profile(db: Session, profile: StudentProfile):
     display_name = profile.preferred_name.strip() if profile.preferred_name and profile.preferred_name.strip() else profile.full_name.strip()
@@ -78,11 +114,11 @@ def sync_settings_from_profile(db: Session, profile: StudentProfile):
 
     db.commit()
 
+
 @router.get("", response_model=StudentProfileOut)
 def get_profile(db: Session = Depends(get_db)):
     profile = get_or_create_profile(db)
 
-    # Lazy import to avoid circular dependency
     try:
         from backend.app.main import write_onboarding_debug_log
         write_onboarding_debug_log(
@@ -98,9 +134,10 @@ def get_profile(db: Session = Depends(get_db)):
     except Exception:
         pass
 
-    return profile
+    return profile_to_out(db, profile)
 
-@router.put("", response_model=StudentProfileOut)
+
+@router.put("", response_model=StudentProfileOut, dependencies=[Depends(verify_csrf_protection)])
 def update_profile(updates: StudentProfileUpdate, db: Session = Depends(get_db)):
     profile = get_or_create_profile(db)
     update_data = updates.model_dump(exclude_unset=True)
@@ -123,9 +160,38 @@ def update_profile(updates: StudentProfileUpdate, db: Session = Depends(get_db))
     db.refresh(profile)
 
     sync_settings_from_profile(db, profile)
-    return profile
+    return profile_to_out(db, profile)
 
-@router.post("/onboarding", response_model=Dict[str, Any])
+
+def _resolve_or_create_onboarding_semester(db: Session, raw_semester: Optional[str], academic_year: Optional[str]) -> Semester:
+    active_sem = get_active_semester(db)
+    if active_sem:
+        ensure_semester_writable(active_sem)
+        return active_sem
+
+    if raw_semester and raw_semester.strip():
+        cleaned = raw_semester.strip()
+        m = re.search(r"(\d+)", cleaned)
+        num = int(m.group(1)) if m else 1
+        num = max(1, min(num, 30))
+        sem_name = f"Semester {num}" if re.fullmatch(r"\d+", cleaned) else cleaned[:120]
+    else:
+        sem_name = "Semester 1"
+        num = 1
+
+    sem = Semester(
+        name=sem_name,
+        semester_number=num,
+        academic_year=academic_year.strip() if academic_year and academic_year.strip() else None,
+        status="active",
+        is_current=True,
+    )
+    db.add(sem)
+    db.flush()
+    return sem
+
+
+@router.post("/onboarding", response_model=Dict[str, Any], dependencies=[Depends(verify_csrf_protection)])
 def complete_onboarding(payload: OnboardingPayload, db: Session = Depends(get_db)):
     try:
         profile_data = payload.profile
@@ -143,68 +209,122 @@ def complete_onboarding(payload: OnboardingPayload, db: Session = Depends(get_db
         profile.academic_year = profile_data.academic_year
         profile.semester = profile_data.semester
         profile.university = profile_data.university
+        profile.total_semesters = profile_data.total_semesters
         profile.attendance_target = profile_data.attendance_target
         profile.onboarding_completed = True
         profile.updated_at = datetime.utcnow()
 
-        # Create initial subjects if provided
+        target_sem = _resolve_or_create_onboarding_semester(
+            db, profile_data.semester, profile_data.academic_year
+        )
+        if payload.semester_start_date or payload.semester_end_date:
+            s_start = payload.semester_start_date or target_sem.start_date
+            s_end = payload.semester_end_date or target_sem.end_date
+            if s_start and s_end and s_end < s_start:
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail="Semester end date must be on or after start date.",
+                )
+            if payload.semester_start_date:
+                target_sem.start_date = payload.semester_start_date
+            if payload.semester_end_date:
+                target_sem.end_date = payload.semester_end_date
+
+        if payload.academic_mode or payload.graduation_credits_required is not None:
+            mode_val = payload.academic_mode or "basic"
+            from backend.app.schemas.regulations import AcademicRulesConfig
+            rules_cfg = AcademicRulesConfig(
+                mode=mode_val,  # type: ignore[arg-type]
+                gpa_strategy="manual_only" if mode_val == "basic" else "credit_weighted",
+                cgpa_strategy="manual_only" if mode_val == "basic" else "cumulative_credit_weighted",
+                graduation_credits_required=payload.graduation_credits_required,
+            )
+            prof_reg = AcademicRegulationProfile(
+                name=(profile_data.degree or "My Academic Rules").strip() or "My Academic Rules",
+                institution=profile_data.institution,
+                university=profile_data.university,
+                degree=profile_data.degree,
+                programme=profile_data.department,
+                mode=mode_val,
+            )
+            db.add(prof_reg)
+            db.flush()
+            ver_reg = AcademicRegulationVersion(
+                profile_id=prof_reg.id,
+                version_number=1,
+                version_label="v1.0",
+                rules_json=rules_cfg.model_dump_json(),
+            )
+            db.add(ver_reg)
+            db.flush()
+            target_sem.regulation_version_id = ver_reg.id
+
+        sync_profile_semester_compat(db, target_sem)
+
+        # Create initial subjects scoped to target_sem
         code_to_subject_id: Dict[str, int] = {}
         for s in payload.subjects:
-            existing = db.query(Subject).filter(Subject.code == s.code).first()
+            code_upper = s.code.strip().upper()
+            existing = (
+                db.query(Subject)
+                .filter(Subject.semester_id == target_sem.id, Subject.code == code_upper)
+                .first()
+            )
             if not existing:
                 sub = Subject(
-                    name=s.name,
-                    code=s.code,
+                    semester_id=target_sem.id,
+                    name=s.name.strip(),
+                    code=code_upper,
                     credits=s.credits,
                     instructor=s.instructor,
                     color=s.color,
                 )
                 db.add(sub)
                 db.flush()
-                code_to_subject_id[s.code] = sub.id
+                code_to_subject_id[code_upper] = sub.id
             else:
-                code_to_subject_id[s.code] = existing.id
+                code_to_subject_id[code_upper] = existing.id
 
-        # Create initial exams
         for e in payload.exams:
-            sub_id = code_to_subject_id.get(e.subject_code)
+            sub_id = code_to_subject_id.get(e.subject_code.strip().upper())
             if sub_id:
-                exam = Exam(
-                    subject_id=sub_id,
-                    title=e.title,
-                    exam_date=e.exam_date,
-                    start_time=e.start_time,
-                    end_time=e.end_time,
-                    location=e.location,
+                db.add(
+                    Exam(
+                        subject_id=sub_id,
+                        title=e.title,
+                        exam_date=e.exam_date,
+                        start_time=e.start_time,
+                        end_time=e.end_time,
+                        location=e.location,
+                    )
                 )
-                db.add(exam)
 
-        # Create initial assignments
         for a in payload.assignments:
-            sub_id = code_to_subject_id.get(a.subject_code)
+            sub_id = code_to_subject_id.get(a.subject_code.strip().upper())
             if sub_id:
-                assignment = Assignment(
-                    subject_id=sub_id,
-                    title=a.title,
-                    due_date=a.due_date,
-                    priority=a.priority,
-                    status="todo",
+                db.add(
+                    Assignment(
+                        subject_id=sub_id,
+                        title=a.title,
+                        due_date=a.due_date,
+                        priority=a.priority,
+                        status="todo",
+                    )
                 )
-                db.add(assignment)
 
-        # Create initial class schedules
         for ses in payload.sessions:
-            sub_id = code_to_subject_id.get(ses.subject_code)
+            sub_id = code_to_subject_id.get(ses.subject_code.strip().upper())
             if sub_id:
-                session_obj = ClassSession(
-                    subject_id=sub_id,
-                    day_of_week=ses.day_of_week,
-                    start_time=ses.start_time,
-                    end_time=ses.end_time,
-                    room=ses.room,
-                    session_type=ses.session_type,
+                db.add(
+                    ClassSession(
+                        subject_id=sub_id,
+                        day_of_week=ses.day_of_week,
+                        start_time=ses.start_time,
+                        end_time=ses.end_time,
+                        room=ses.room,
+                        session_type=ses.session_type,
+                    )
                 )
-                db.add(session_obj)
 
         db.commit()
         db.refresh(profile)
@@ -219,6 +339,7 @@ def complete_onboarding(payload: OnboardingPayload, db: Session = Depends(get_db
                     "profile_id": profile.id,
                     "student_name": profile.preferred_name or profile.full_name,
                     "subjects_count": len(payload.subjects),
+                    "active_semester_id": target_sem.id,
                     "onboarding_completed": profile.onboarding_completed,
                 }
             )
@@ -232,8 +353,12 @@ def complete_onboarding(payload: OnboardingPayload, db: Session = Depends(get_db
                 "full_name": profile.full_name,
                 "preferred_name": profile.preferred_name,
                 "onboarding_completed": profile.onboarding_completed,
+                "active_semester_id": target_sem.id,
             }
         }
+    except HTTPException:
+        db.rollback()
+        raise
     except Exception as exc:
         db.rollback()
         raise HTTPException(
@@ -241,7 +366,8 @@ def complete_onboarding(payload: OnboardingPayload, db: Session = Depends(get_db
             detail=f"Failed to complete onboarding: {str(exc)}"
         )
 
-@router.post("/skip-onboarding", response_model=Dict[str, Any])
+
+@router.post("/skip-onboarding", response_model=Dict[str, Any], dependencies=[Depends(verify_csrf_protection)])
 def skip_onboarding(db: Session = Depends(get_db)):
     profile = get_or_create_profile(db)
     profile.onboarding_completed = True
@@ -265,6 +391,7 @@ def skip_onboarding(db: Session = Depends(get_db)):
         "onboarding_completed": True,
     }
 
+
 @router.post("/reset", response_model=Dict[str, Any])
 def reset_local_data(
     request: Request,
@@ -279,13 +406,20 @@ def reset_local_data(
         )
 
     try:
-        # Wipe academic data in cascade order
+        # Wipe academic data in cascade order across all semesters
+        db.query(CalendarEvent).delete()
+        db.query(InternalAssessment).delete()
+        db.query(SubjectResult).delete()
+        db.query(SemesterAcademicRecord).delete()
         db.query(AttendanceRecord).delete()
         db.query(Assignment).delete()
         db.query(Exam).delete()
         db.query(ClassSession).delete()
         db.query(Note).delete()
         db.query(Subject).delete()
+        db.query(Semester).delete()
+        db.query(AcademicRegulationVersion).delete()
+        db.query(AcademicRegulationProfile).delete()
 
         # Reset profile
         profile = db.query(StudentProfile).first()
@@ -302,6 +436,7 @@ def reset_local_data(
             profile.academic_year = ""
             profile.semester = ""
             profile.university = ""
+            profile.total_semesters = None
             profile.attendance_target = 75.0
             profile.onboarding_completed = False
             profile.updated_at = datetime.utcnow()

@@ -25,10 +25,11 @@ if (-not $AppVersion -and (Test-Path "$RootDir\frontend\src-tauri\tauri.conf.jso
     try {
         $tauriConf = Get-Content "$RootDir\frontend\src-tauri\tauri.conf.json" -Raw | ConvertFrom-Json
         $AppVersion = $tauriConf.version
-    } catch {}
+    }
+    catch {}
 }
 if (-not $AppVersion) {
-    $AppVersion = "1.0.2"
+    $AppVersion = "1.1.0"
 }
 $env:CAMPUSOS_VERSION = $AppVersion
 Set-Content -Path "$RootDir\backend\app\version.py" -Value "# Auto-generated during desktop build`r`n__version__ = '$AppVersion'" -Encoding utf8
@@ -74,6 +75,7 @@ if (-not (Test-Path $PyInstallerExe)) {
 New-Item -ItemType Directory -Force -Path "$RootDir\frontend\src-tauri\binaries" | Out-Null
 $env:PYTHONPATH = "$RootDir"
 & $PyInstallerExe --name campusos-backend --onefile --clean `
+    --icon "$RootDir\assets\branding\icon.ico" `
     --paths "$RootDir" `
     --collect-all backend `
     --collect-all uvicorn `
@@ -117,7 +119,7 @@ if (-not $CscExe -or -not (Test-Path $CscExe)) {
 }
 
 Write-Host "Compiling native Windows launcher (dist\CampusOS.exe) using $CscExe..." -ForegroundColor Yellow
-& $CscExe /target:winexe /win32icon:"$RootDir\frontend\src-tauri\icons\icon.ico" /out:"$LauncherPath" "$RootDir\launcher\Program.cs"
+& $CscExe /target:winexe /win32icon:"$RootDir\assets\branding\icon.ico" /out:"$LauncherPath" "$RootDir\launcher\Program.cs"
 if ($LASTEXITCODE -ne 0) {
     Write-Error "FATAL: C# Launcher compilation failed with exit code $LASTEXITCODE."
     exit $LASTEXITCODE
@@ -156,7 +158,7 @@ if (-not $SkipInstaller) {
         $LauncherPath,
         "$RootDir\dist\campusos-backend.exe",
         "$RootDir\frontend\dist\index.html",
-        "$RootDir\frontend\src-tauri\icons\icon.ico",
+        "$RootDir\assets\branding\icon.ico",
         "$RootDir\installer\CampusOS.nsi"
     )
     foreach ($req in $RequiredInputs) {
@@ -178,7 +180,8 @@ if (-not $SkipInstaller) {
         exit 1
     }
     Write-Host "Installer built successfully: dist\$InstallerName" -ForegroundColor Green
-} else {
+}
+else {
     Write-Host "Skipping NSIS installer creation (-SkipInstaller switch specified)." -ForegroundColor Yellow
 }
 
@@ -189,7 +192,8 @@ Write-Host "=============================================" -ForegroundColor Gree
 if (Test-Path $InstallerPath) {
     Write-Host "Installer package:              dist\$InstallerName"
     Write-Host "To test the installed app:      dist\$InstallerName"
-} else {
+}
+else {
     Write-Host "Installer package:              (Skipped via -SkipInstaller)"
 }
 Write-Host "Native launcher executable:     dist\CampusOS.exe"

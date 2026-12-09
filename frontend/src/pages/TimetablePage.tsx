@@ -18,6 +18,7 @@ interface TimetablePageProps {
   sessions: ClassSession[];
   subjects: Subject[];
   loading: boolean;
+  isReadOnly?: boolean;
   onCreateSession: (data: Partial<ClassSession>) => Promise<void>;
   onUpdateSession: (id: number, data: Partial<ClassSession>) => Promise<void>;
   onDeleteSession: (id: number) => Promise<void>;
@@ -29,6 +30,7 @@ export const TimetablePage: React.FC<TimetablePageProps> = ({
   sessions,
   subjects,
   loading,
+  isReadOnly = false,
   onCreateSession,
   onUpdateSession,
   onDeleteSession,
@@ -123,7 +125,7 @@ export const TimetablePage: React.FC<TimetablePageProps> = ({
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <h2 className="text-xl sm:text-2xl font-bold text-txt-primary tracking-tight">
+          <h2 className="text-xl sm:text-2xl font-medium text-txt-primary tracking-tight">
             Timetable
           </h2>
           <p className="text-xs sm:text-sm text-txt-secondary mt-1">
@@ -132,12 +134,12 @@ export const TimetablePage: React.FC<TimetablePageProps> = ({
         </div>
         <div className="flex items-center space-x-3">
           {/* View Toggle */}
-          <div className="bg-surface border border-border-subtle p-1 rounded-xl flex items-center">
+          <div className="bg-surface-elevated border border-border-subtle p-1 rounded-lg flex items-center">
             <button
               onClick={() => setViewMode('day')}
-              className={`px-3 py-1 text-xs font-semibold rounded-lg transition-all ${
+              className={`px-3 py-1 text-xs font-medium rounded-md transition-colors ${
                 viewMode === 'day'
-                  ? 'bg-accent text-white shadow-sm'
+                  ? 'bg-surface text-txt-primary shadow-xs border border-border-subtle'
                   : 'text-txt-secondary hover:text-txt-primary'
               }`}
             >
@@ -145,9 +147,9 @@ export const TimetablePage: React.FC<TimetablePageProps> = ({
             </button>
             <button
               onClick={() => setViewMode('week')}
-              className={`px-3 py-1 text-xs font-semibold rounded-lg transition-all ${
+              className={`px-3 py-1 text-xs font-medium rounded-md transition-colors ${
                 viewMode === 'week'
-                  ? 'bg-accent text-white shadow-sm'
+                  ? 'bg-surface text-txt-primary shadow-xs border border-border-subtle'
                   : 'text-txt-secondary hover:text-txt-primary'
               }`}
             >
@@ -157,16 +159,18 @@ export const TimetablePage: React.FC<TimetablePageProps> = ({
 
           <button
             onClick={() => openCreateModal()}
-            className="inline-flex items-center space-x-1.5 px-3.5 py-1.5 text-xs sm:text-sm font-semibold text-white bg-accent hover:bg-accent-hover rounded-xl transition-all shadow-sm"
+            className="inline-flex items-center space-x-1.5 px-3 py-1.5 text-xs font-medium text-white bg-accent hover:bg-accent-hover rounded-lg transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
+            disabled={isReadOnly}
+            title={isReadOnly ? 'Archived semester is read-only' : undefined}
           >
-            <Plus className="w-4 h-4" />
+            <Plus className="w-3.5 h-3.5" />
             <span>Add Session</span>
           </button>
         </div>
       </div>
 
       {/* Weekday Selector Tabs */}
-      <div className="flex items-center space-x-2 overflow-x-auto pb-2 scrollbar-none">
+      <div className="flex items-center space-x-2 overflow-x-auto pb-1 scrollbar-none">
         {DAYS.map((dayName, idx) => {
           const isSelected = selectedDay === idx;
           const isToday = currentDayIndex === idx;
@@ -176,18 +180,18 @@ export const TimetablePage: React.FC<TimetablePageProps> = ({
             <button
               key={dayName}
               onClick={() => setSelectedDay(idx)}
-              className={`flex items-center space-x-2 px-3.5 py-2 rounded-xl text-xs sm:text-sm font-medium whitespace-nowrap transition-all border ${
+              className={`flex items-center space-x-2 px-3 py-1.5 rounded-lg text-xs font-medium whitespace-nowrap transition-colors border ${
                 isSelected
-                  ? 'bg-surface-elevated text-accent border-accent/40 shadow-sm font-semibold'
-                  : 'bg-surface text-txt-secondary border-border-subtle hover:text-txt-primary hover:bg-surface-elevated'
+                  ? 'bg-surface-elevated text-txt-primary border-border-default'
+                  : 'bg-surface text-txt-secondary border-border-subtle hover:text-txt-primary hover:bg-surface-elevated/60'
               }`}
             >
               <span>{dayName}</span>
               {isToday && (
-                <span className="w-1.5 h-1.5 rounded-full bg-accent"></span>
+                <span className="w-1.5 h-1.5 rounded-full bg-accent" />
               )}
               {count > 0 && (
-                <span className="text-[10px] px-1.5 py-0.2 rounded-full bg-surface-elevated text-txt-secondary border border-border-subtle">
+                <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-surface-elevated text-txt-muted border border-border-subtle leading-none">
                   {count}
                 </span>
               )}
@@ -205,17 +209,18 @@ export const TimetablePage: React.FC<TimetablePageProps> = ({
         /* Single Day Detailed View */
         <div className="space-y-4">
           <div className="flex items-center justify-between">
-            <h3 className="text-sm font-semibold text-txt-primary flex items-center space-x-2">
+            <h3 className="text-sm font-medium text-txt-primary flex items-center space-x-2">
               <span>{DAYS[selectedDay]} Schedule</span>
               {currentDayIndex === selectedDay && (
-                <span className="text-[10px] px-2 py-0.5 rounded-full bg-accent/10 text-accent border border-accent/20">
-                  Today
+                <span className="text-[10px] font-medium px-2 py-0.5 rounded bg-accent-subtle text-accent border border-accent/20 flex items-center space-x-1">
+                  <span className="w-1 h-1 rounded-full bg-accent" />
+                  <span>Today</span>
                 </span>
               )}
             </h3>
             <button
               onClick={() => openCreateModal(selectedDay)}
-              className="text-xs text-accent hover:text-accent-hover font-medium flex items-center space-x-1"
+              className="text-xs text-accent hover:underline font-normal flex items-center space-x-1"
             >
               <Plus className="w-3.5 h-3.5" />
               <span>Add session on {DAYS[selectedDay]}</span>
@@ -235,12 +240,13 @@ export const TimetablePage: React.FC<TimetablePageProps> = ({
               {sessionsByDay[selectedDay].map((session) => (
                 <div
                   key={session.id}
-                  className="app-card p-4 rounded-2xl flex flex-col sm:flex-row sm:items-center justify-between gap-4 group"
+                  className="app-card p-4 rounded-xl flex flex-col sm:flex-row sm:items-center justify-between gap-4 group border-l-4"
+                  style={{ borderLeftColor: session.subject_color || 'var(--accent-primary)' }}
                 >
-                  <div className="flex items-start space-x-4">
+                  <div className="flex items-start space-x-3.5">
                     <div
-                      className="w-11 h-11 rounded-xl flex items-center justify-center font-bold text-xs text-white shrink-0 mt-0.5 shadow-sm"
-                      style={{ backgroundColor: session.subject_color || '#4F46E5' }}
+                      className="w-10 h-10 rounded-lg flex items-center justify-center font-mono font-medium text-xs text-white shrink-0 mt-0.5"
+                      style={{ backgroundColor: session.subject_color || '#2563eb' }}
                     >
                       {session.subject_code?.slice(0, 4) || 'SUBJ'}
                     </div>
@@ -248,13 +254,13 @@ export const TimetablePage: React.FC<TimetablePageProps> = ({
                     <div>
                       <div className="flex items-center space-x-2">
                         <span className="text-xs font-mono font-medium text-txt-secondary">
-                          {session.start_time} - {session.end_time}
+                          {session.start_time} – {session.end_time}
                         </span>
-                        <span className="text-[10px] px-2 py-0.5 rounded-full bg-surface-elevated text-txt-secondary border border-border-subtle">
+                        <span className="text-[10px] px-1.5 py-0.5 rounded bg-surface-elevated text-txt-secondary border border-border-subtle leading-none">
                           {session.session_type}
                         </span>
                       </div>
-                      <h4 className="text-sm font-semibold text-txt-primary mt-1">
+                      <h4 className="text-sm font-medium text-txt-primary mt-1">
                         {session.subject_name}
                       </h4>
                       <div className="flex flex-wrap items-center gap-3 mt-1 text-xs text-txt-secondary">
@@ -273,17 +279,19 @@ export const TimetablePage: React.FC<TimetablePageProps> = ({
                   <div className="flex items-center space-x-1 self-end sm:self-center">
                     <button
                       onClick={() => openEditModal(session)}
-                      className="p-1.5 text-txt-muted hover:text-txt-primary rounded-lg hover:bg-surface-elevated transition-colors"
-                      title="Edit"
+                      disabled={isReadOnly}
+                      className="p-1.5 text-txt-muted hover:text-txt-primary rounded-lg hover:bg-surface-elevated transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
+                      title={isReadOnly ? 'Archived semester is read-only' : 'Edit'}
                     >
-                      <Edit2 className="w-4 h-4" />
+                      <Edit2 className="w-3.5 h-3.5" />
                     </button>
                     <button
                       onClick={() => setDeleteSessionTarget(session)}
-                      className="p-1.5 text-txt-muted hover:text-semantic-danger rounded-lg hover:bg-surface-elevated transition-colors"
-                      title="Delete"
+                      disabled={isReadOnly}
+                      className="p-1.5 text-txt-muted hover:text-semantic-danger rounded-lg hover:bg-surface-elevated transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
+                      title={isReadOnly ? 'Archived semester is read-only' : 'Delete'}
                     >
-                      <Trash2 className="w-4 h-4" />
+                      <Trash2 className="w-3.5 h-3.5" />
                     </button>
                   </div>
                 </div>
@@ -301,23 +309,22 @@ export const TimetablePage: React.FC<TimetablePageProps> = ({
             return (
               <div
                 key={dayName}
-                className={`app-panel rounded-2xl p-3 flex flex-col min-h-[300px] transition-all ${
-                  isToday ? 'border-accent/50 ring-1 ring-accent/30' : ''
+                className={`app-panel rounded-xl p-3 flex flex-col min-h-[300px] transition-colors ${
+                  isToday ? 'bg-surface-elevated/40 border-border-default' : ''
                 }`}
               >
                 <div className="flex items-center justify-between pb-2.5 border-b border-border-subtle mb-2">
                   <div className="flex items-center space-x-1.5">
-                    <span className="text-xs font-semibold text-txt-primary">{dayName.slice(0, 3)}</span>
+                    <span className="text-xs font-medium text-txt-primary">{dayName.slice(0, 3)}</span>
                     {isToday && (
-                      <span className="text-[9px] px-1.5 py-0.2 rounded bg-accent/15 text-accent font-semibold">
-                        TODAY
-                      </span>
+                      <span className="w-1.5 h-1.5 rounded-full bg-accent" />
                     )}
                   </div>
                   <button
-                    onClick={() => openCreateModal(dayIdx)}
-                    className="p-1 rounded text-txt-muted hover:text-txt-primary hover:bg-surface-elevated transition-colors"
-                    title={`Add session to ${dayName}`}
+                    onClick={() => !isReadOnly && openCreateModal(dayIdx)}
+                    disabled={isReadOnly}
+                    className="p-1 rounded text-txt-muted hover:text-txt-primary hover:bg-surface-elevated transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
+                    title={isReadOnly ? 'Archived semester is read-only' : `Add session to ${dayName}`}
                   >
                     <Plus className="w-3 h-3" />
                   </button>
@@ -332,15 +339,13 @@ export const TimetablePage: React.FC<TimetablePageProps> = ({
                     daySessions.map((s) => (
                       <div
                         key={s.id}
-                        onClick={() => openEditModal(s)}
-                        className="p-2.5 rounded-xl border border-border-subtle bg-surface-elevated hover:border-accent/40 transition-all cursor-pointer group text-left"
+                        onClick={() => !isReadOnly && openEditModal(s)}
+                        className={`p-2.5 rounded-lg border border-border-subtle bg-surface hover:border-border-default transition-colors group text-left ${isReadOnly ? 'cursor-default' : 'cursor-pointer'}`}
+                        style={{ borderLeftWidth: 3, borderLeftColor: s.subject_color || 'var(--accent-primary)' }}
                       >
-                        <div className="flex items-center justify-between text-[10px] font-mono font-medium text-txt-secondary mb-1">
+                        <div className="flex items-center justify-between text-[10px] font-mono text-txt-secondary mb-1">
                           <span>{s.start_time}</span>
-                          <span
-                            className="font-semibold px-1.5 py-0.2 rounded"
-                            style={{ backgroundColor: `${s.subject_color || '#4F46E5'}18`, color: s.subject_color || '#4F46E5' }}
-                          >
+                          <span className="font-mono text-[9px] text-txt-muted">
                             {s.subject_code}
                           </span>
                         </div>
@@ -362,37 +367,37 @@ export const TimetablePage: React.FC<TimetablePageProps> = ({
 
       {/* Create / Edit Modal */}
       {isModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm animate-fadeIn">
-          <div className="bg-surface border border-border-default rounded-2xl max-w-md w-full p-6 shadow-2xl animate-scaleIn">
-            <div className="flex items-center justify-between pb-4 border-b border-border-subtle">
-              <h3 className="text-base font-semibold text-txt-primary">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 animate-fadeIn">
+          <div className="bg-surface border border-border-default rounded-xl max-w-md w-full p-5 shadow-xl animate-fadeIn">
+            <div className="flex items-center justify-between pb-3 border-b border-border-subtle">
+              <h3 className="text-sm font-medium text-txt-primary">
                 {editingSession ? 'Edit Timetable Session' : 'Add Class Session'}
               </h3>
               <button
                 onClick={() => setIsModalOpen(false)}
-                className="text-txt-muted hover:text-txt-primary p-1 rounded-lg"
+                className="text-txt-muted hover:text-txt-primary p-1 rounded"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
 
             {formError && (
-              <div className="mt-4 p-3 rounded-xl bg-semantic-danger/10 border border-semantic-danger/20 text-xs text-semantic-danger flex items-start space-x-2">
+              <div className="mt-3 p-2.5 rounded-lg bg-semantic-danger-subtle text-xs text-semantic-danger flex items-start space-x-2">
                 <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
                 <span>{formError}</span>
               </div>
             )}
 
-            <form onSubmit={handleSubmit} className="mt-4 space-y-4">
+            <form onSubmit={handleSubmit} className="mt-3 space-y-3">
               <div>
-                <label className="block text-xs font-medium text-txt-secondary mb-1">
+                <label className="block text-xs font-normal text-txt-secondary mb-1">
                   Subject *
                 </label>
                 <select
                   required
                   value={formData.subject_id}
                   onChange={(e) => setFormData({ ...formData, subject_id: parseInt(e.target.value) })}
-                  className="w-full px-3 py-2 text-xs sm:text-sm bg-surface-elevated border border-border-default rounded-xl text-txt-primary focus:outline-none focus:border-accent"
+                  className="w-full px-3 py-1.5 text-xs app-input rounded-lg"
                 >
                   {subjects.map((sub) => (
                     <option key={sub.id} value={sub.id}>
@@ -403,13 +408,13 @@ export const TimetablePage: React.FC<TimetablePageProps> = ({
               </div>
 
               <div>
-                <label className="block text-xs font-medium text-txt-secondary mb-1">
+                <label className="block text-xs font-normal text-txt-secondary mb-1">
                   Day of Week *
                 </label>
                 <select
                   value={formData.day_of_week}
                   onChange={(e) => setFormData({ ...formData, day_of_week: parseInt(e.target.value) })}
-                  className="w-full px-3 py-2 text-xs sm:text-sm bg-surface-elevated border border-border-default rounded-xl text-txt-primary focus:outline-none focus:border-accent"
+                  className="w-full px-3 py-1.5 text-xs app-input rounded-lg"
                 >
                   {DAYS.map((name, idx) => (
                     <option key={name} value={idx}>
@@ -419,9 +424,9 @@ export const TimetablePage: React.FC<TimetablePageProps> = ({
                 </select>
               </div>
 
-              <div className="grid grid-cols-2 gap-4">
+              <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-xs font-medium text-txt-secondary mb-1">
+                  <label className="block text-xs font-normal text-txt-secondary mb-1">
                     Start Time *
                   </label>
                   <input
@@ -429,11 +434,11 @@ export const TimetablePage: React.FC<TimetablePageProps> = ({
                     required
                     value={formData.start_time}
                     onChange={(e) => setFormData({ ...formData, start_time: e.target.value })}
-                    className="w-full px-3 py-2 text-xs sm:text-sm bg-surface-elevated border border-border-default rounded-xl text-txt-primary focus:outline-none focus:border-accent"
+                    className="w-full px-3 py-1.5 text-xs app-input rounded-lg font-mono"
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-medium text-txt-secondary mb-1">
+                  <label className="block text-xs font-normal text-txt-secondary mb-1">
                     End Time *
                   </label>
                   <input
@@ -441,14 +446,14 @@ export const TimetablePage: React.FC<TimetablePageProps> = ({
                     required
                     value={formData.end_time}
                     onChange={(e) => setFormData({ ...formData, end_time: e.target.value })}
-                    className="w-full px-3 py-2 text-xs sm:text-sm bg-surface-elevated border border-border-default rounded-xl text-txt-primary focus:outline-none focus:border-accent"
+                    className="w-full px-3 py-1.5 text-xs app-input rounded-lg font-mono"
                   />
                 </div>
               </div>
 
-              <div className="grid grid-cols-2 gap-4">
+              <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-xs font-medium text-txt-secondary mb-1">
+                  <label className="block text-xs font-normal text-txt-secondary mb-1">
                     Room / Location
                   </label>
                   <input
@@ -456,17 +461,17 @@ export const TimetablePage: React.FC<TimetablePageProps> = ({
                     value={formData.room}
                     onChange={(e) => setFormData({ ...formData, room: e.target.value })}
                     placeholder="e.g. Lab 401"
-                    className="w-full px-3 py-2 text-xs sm:text-sm bg-surface-elevated border border-border-default rounded-xl text-txt-primary focus:outline-none focus:border-accent"
+                    className="w-full px-3 py-1.5 text-xs app-input rounded-lg"
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-medium text-txt-secondary mb-1">
+                  <label className="block text-xs font-normal text-txt-secondary mb-1">
                     Session Type
                   </label>
                   <select
                     value={formData.session_type}
                     onChange={(e) => setFormData({ ...formData, session_type: e.target.value })}
-                    className="w-full px-3 py-2 text-xs sm:text-sm bg-surface-elevated border border-border-default rounded-xl text-txt-primary focus:outline-none focus:border-accent"
+                    className="w-full px-3 py-1.5 text-xs app-input rounded-lg"
                   >
                     <option value="Lecture">Lecture</option>
                     <option value="Lab">Lab</option>
@@ -479,7 +484,7 @@ export const TimetablePage: React.FC<TimetablePageProps> = ({
               </div>
 
               <div>
-                <label className="block text-xs font-medium text-txt-secondary mb-1">
+                <label className="block text-xs font-normal text-txt-secondary mb-1">
                   Instructor (Optional)
                 </label>
                 <input
@@ -487,22 +492,22 @@ export const TimetablePage: React.FC<TimetablePageProps> = ({
                   value={formData.instructor}
                   onChange={(e) => setFormData({ ...formData, instructor: e.target.value })}
                   placeholder="Defaults to subject instructor if blank"
-                  className="w-full px-3 py-2 text-xs sm:text-sm bg-surface-elevated border border-border-default rounded-xl text-txt-primary focus:outline-none focus:border-accent"
+                  className="w-full px-3 py-1.5 text-xs app-input rounded-lg"
                 />
               </div>
 
-              <div className="pt-3 border-t border-border-subtle flex items-center justify-end space-x-3">
+              <div className="pt-2 border-t border-border-subtle flex items-center justify-end space-x-2">
                 <button
                   type="button"
                   onClick={() => setIsModalOpen(false)}
-                  className="px-4 py-2 text-xs font-medium text-txt-secondary hover:text-txt-primary bg-surface-elevated border border-border-subtle rounded-xl"
+                  className="px-3 py-1.5 text-xs font-normal text-txt-primary bg-surface-elevated rounded-lg"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
                   disabled={submitting}
-                  className="px-4 py-2 text-xs font-semibold text-white bg-accent hover:bg-accent-hover rounded-xl shadow-sm transition-all disabled:opacity-50"
+                  className="px-3.5 py-1.5 text-xs font-medium text-white bg-accent hover:bg-accent-hover rounded-lg transition-colors disabled:opacity-50"
                 >
                   {submitting ? 'Saving...' : editingSession ? 'Save Changes' : 'Add Session'}
                 </button>

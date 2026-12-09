@@ -10,6 +10,7 @@ venv/
 *.db
 *.sqlite
 *.sqlite3
+*.migrate.lock
 test_*.db
 .pytest_cache/
 .coverage
@@ -43,6 +44,11 @@ frontend/src-tauri/binaries/*.exe
 backend_endpoint.txt
 backend_port.txt
 webview_cache/
+
+# Test artifacts
+frontend/e2e-results/
+test-results/
+playwright-report/
 
 # IDE
 .vscode/

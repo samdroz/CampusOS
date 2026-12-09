@@ -1,38 +1,59 @@
-from typing import Optional, List
+from typing import Optional
 from sqlalchemy.orm import Session
 from datetime import datetime
 from backend.app.models.models import ClassSession, Subject
-from backend.app.schemas.schemas import NextClassInfo, ClassSessionOut
+from backend.app.schemas.schemas import NextClassInfo
+from backend.app.services.semester_service import get_active_semester
+
 
 def check_session_overlap(
     db: Session,
     day_of_week: int,
     start_time: str,
     end_time: str,
-    exclude_session_id: Optional[int] = None
+    semester_id: Optional[int] = None,
+    exclude_session_id: Optional[int] = None,
 ) -> Optional[ClassSession]:
     """
-    Returns an overlapping ClassSession if one exists, otherwise None.
+    Returns an overlapping ClassSession within the same semester if one exists, otherwise None.
     Condition for overlap: start_time < existing.end_time and existing.start_time < end_time
     """
-    query = db.query(ClassSession).filter(
-        ClassSession.day_of_week == day_of_week,
-        ClassSession.start_time < end_time,
-        ClassSession.end_time > start_time,
+    query = (
+        db.query(ClassSession)
+        .join(Subject)
+        .filter(
+            ClassSession.day_of_week == day_of_week,
+            ClassSession.start_time < end_time,
+            ClassSession.end_time > start_time,
+        )
     )
+    if semester_id is not None:
+        query = query.filter(Subject.semester_id == semester_id)
     if exclude_session_id is not None:
         query = query.filter(ClassSession.id != exclude_session_id)
-        
+
     return query.first()
 
-def get_next_upcoming_class(db: Session, now: Optional[datetime] = None) -> Optional[NextClassInfo]:
+
+def get_next_upcoming_class(
+    db: Session,
+    now: Optional[datetime] = None,
+    semester_id: Optional[int] = None,
+) -> Optional[NextClassInfo]:
     """
-    Finds the next upcoming class relative to now (or current local time).
+    Finds the next upcoming class relative to now (or current local time) within the target semester.
     Searches remaining classes today, then subsequent days of the week.
     """
     if now is None:
         now = datetime.now()
-        
+
+    target_semester_id = semester_id
+    if target_semester_id is None:
+        active = get_active_semester(db)
+        if not active:
+            return None
+        target_semester_id = active.id
+
     current_weekday = now.weekday()  # 0=Monday, 6=Sunday
     current_time_str = now.strftime("%H:%M")
 
@@ -40,7 +61,11 @@ def get_next_upcoming_class(db: Session, now: Optional[datetime] = None) -> Opti
     today_later = (
         db.query(ClassSession)
         .join(Subject)
-        .filter(ClassSession.day_of_week == current_weekday, ClassSession.start_time >= current_time_str)
+        .filter(
+            Subject.semester_id == target_semester_id,
+            ClassSession.day_of_week == current_weekday,
+            ClassSession.start_time >= current_time_str,
+        )
         .order_by(ClassSession.start_time.asc())
         .first()
     )
@@ -66,7 +91,10 @@ def get_next_upcoming_class(db: Session, now: Optional[datetime] = None) -> Opti
         next_session = (
             db.query(ClassSession)
             .join(Subject)
-            .filter(ClassSession.day_of_week == target_day)
+            .filter(
+                Subject.semester_id == target_semester_id,
+                ClassSession.day_of_week == target_day,
+            )
             .order_by(ClassSession.start_time.asc())
             .first()
         )

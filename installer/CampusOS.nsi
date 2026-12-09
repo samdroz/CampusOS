@@ -4,7 +4,7 @@
 # General Definitions
 !define PRODUCT_NAME "CampusOS"
 !ifndef PRODUCT_VERSION
-  !define PRODUCT_VERSION "1.0.2"
+  !define PRODUCT_VERSION "1.1.0"
 !endif
 !define PRODUCT_PUBLISHER "CampusOS Team"
 !define PRODUCT_DIR_REGKEY "Software\Microsoft\Windows\CurrentVersion\App Paths\CampusOS.exe"
@@ -18,8 +18,8 @@ RequestExecutionLevel user
 
 # Interface Settings
 !define MUI_ABORTWARNING
-!define MUI_ICON "..\frontend\src-tauri\icons\icon.ico"
-!define MUI_UNICON "..\frontend\src-tauri\icons\icon.ico"
+!define MUI_ICON "..\assets\branding\icon.ico"
+!define MUI_UNICON "..\assets\branding\icon.ico"
 
 # Pages
 !insertmacro MUI_PAGE_WELCOME
@@ -51,9 +51,10 @@ Section "MainSection" SEC01
     # Copy executables and resources
     File "..\dist\CampusOS.exe"
     File "..\dist\campusos-backend.exe"
-    File "..\frontend\src-tauri\icons\icon.ico"
+    File "..\assets\branding\icon.ico"
 
-    # Copy frontend static distribution into $INSTDIR\frontend\dist
+    # Replace frontend static distribution cleanly so old hashed assets never linger
+    RMDir /r "$INSTDIR\frontend"
     SetOutPath "$INSTDIR\frontend\dist"
     File /r "..\frontend\dist\*.*"
     SetOutPath "$INSTDIR"

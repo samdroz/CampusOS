@@ -4,8 +4,9 @@ from sqlalchemy import create_engine, event
 from sqlalchemy.orm import sessionmaker
 from fastapi.testclient import TestClient
 
-from backend.app.core.database import Base, get_db
+from backend.app.core.database import get_db
 from backend.app.main import app
+from backend.app.services.migration_service import ensure_database_migrated
 
 TEST_DB_FILE = "./test_campusos.db"
 TEST_DATABASE_URL = f"sqlite:///{TEST_DB_FILE}"
@@ -26,19 +27,21 @@ TestingSessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=test_
 
 @pytest.fixture(scope="session", autouse=True)
 def setup_test_db():
-    if os.path.exists(TEST_DB_FILE):
-        try:
-            os.remove(TEST_DB_FILE)
-        except OSError:
-            pass
-    Base.metadata.create_all(bind=test_engine)
+    for path_to_clean in (TEST_DB_FILE, f"{TEST_DB_FILE}.migrate.lock"):
+        if os.path.exists(path_to_clean):
+            try:
+                os.remove(path_to_clean)
+            except OSError:
+                pass
+    ensure_database_migrated(test_engine)
     yield
     test_engine.dispose()
-    if os.path.exists(TEST_DB_FILE):
-        try:
-            os.remove(TEST_DB_FILE)
-        except OSError:
-            pass
+    for path_to_clean in (TEST_DB_FILE, f"{TEST_DB_FILE}.migrate.lock"):
+        if os.path.exists(path_to_clean):
+            try:
+                os.remove(path_to_clean)
+            except OSError:
+                pass
 
 @pytest.fixture()
 def db_session():

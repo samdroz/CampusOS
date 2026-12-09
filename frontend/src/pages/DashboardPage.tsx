@@ -1,23 +1,32 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import {
-  Calendar,
   Clock,
   CheckSquare,
   UserCheck,
   BookOpen,
-  FileText,
   ChevronRight,
-  CheckCircle2,
   Circle,
-  AlertCircle,
   Plus,
+  CalendarCheck,
+  CheckCircle2,
+  Calendar,
+  FileText,
+  MapPin,
+  User,
+  ShieldAlert,
 } from 'lucide-react';
-import { DashboardOverview, Assignment } from '../types';
+import { DashboardOverview, Assignment, AcademicRiskOverview } from '../types';
 import { AcademicLoader } from '../components/AcademicLoader';
+import { formatGreeting } from '../utils/greeting';
+import { selectPlayfulMessage } from '../utils/playfulMessages';
 
 interface DashboardPageProps {
   data: DashboardOverview | null;
+  riskOverview?: AcademicRiskOverview | null;
   loading: boolean;
+  studentName?: string;
+  isReadOnly?: boolean;
+  playfulMessagesEnabled?: boolean;
   onNavigate: (page: string) => void;
   onQuickAction: (actionType: 'assignment' | 'note' | 'attendance' | 'subject') => void;
   onToggleAssignmentComplete: (assignment: Assignment) => void;
@@ -25,21 +34,34 @@ interface DashboardPageProps {
 
 export const DashboardPage: React.FC<DashboardPageProps> = ({
   data,
+  riskOverview = null,
   loading,
+  studentName,
+  isReadOnly = false,
+  playfulMessagesEnabled = true,
   onNavigate,
   onQuickAction,
   onToggleAssignmentComplete,
 }) => {
-  const currentDate = new Date().toLocaleDateString('en-US', {
+  const [now, setNow] = useState<Date>(() => new Date());
+
+  useEffect(() => {
+    const timer = window.setInterval(() => {
+      setNow(new Date());
+    }, 30_000);
+    return () => window.clearInterval(timer);
+  }, []);
+
+  const currentDate = now.toLocaleDateString('en-US', {
     weekday: 'long',
-    month: 'short',
+    month: 'long',
     day: 'numeric',
   });
 
   if (loading && !data) {
     return (
       <div className="p-4 sm:p-8 max-w-7xl mx-auto flex items-center justify-center min-h-[50vh]">
-        <AcademicLoader module="dashboard" size="lg" message="Organizing your semester workspace..." />
+        <AcademicLoader module="dashboard" size="lg" message="Organizing workspace..." />
       </div>
     );
   }
@@ -47,359 +69,643 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
   const attendancePct = data?.overall_attendance_percentage;
   const isAttendanceWarning = data?.attendance_is_warning;
 
+  const rawName = (studentName || data?.student_name || '').trim();
+  const greetingHeading = formatGreeting(rawName, now);
+  const playfulMessage = playfulMessagesEnabled
+    ? selectPlayfulMessage(
+        {
+          overallAttendancePct: attendancePct,
+          attendanceIsWarning: isAttendanceWarning,
+          upcomingExamsCount: data?.upcoming_exams_count ?? 0,
+          pendingAssignmentsCount: data?.pending_assignments_count ?? 0,
+          overdueAssignmentsCount: data?.overdue_assignments_count ?? 0,
+          totalSubjectsCount: data?.total_subjects_count ?? 0,
+          isArchivedSemester: isReadOnly,
+        },
+        now
+      )
+    : null;
+
   return (
-    <div className="p-4 sm:p-8 max-w-7xl mx-auto space-y-6">
-      {/* Compact Welcome Header */}
-      <div className="app-panel rounded-xl p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <div>
-          <h2 className="text-lg sm:text-xl font-bold text-txt-primary tracking-tight">
-            {data?.student_name ? `Welcome back, ${data.student_name}` : 'Welcome to CampusOS'}
-          </h2>
-          <p className="text-xs text-txt-secondary mt-0.5">
-            {currentDate} · {data?.pending_assignments_count || 0} active assignments · {data?.upcoming_exams_count || 0} exams scheduled
+    <div className="p-4 sm:p-6 max-w-7xl mx-auto space-y-4">
+      {/* Primary Academic Context & Personalized Greeting Header */}
+      <div className="app-panel rounded-xl p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div className="min-w-0">
+          <h1 className="text-2xl sm:text-[28px] font-semibold text-txt-primary tracking-tight font-sans leading-tight">
+            {greetingHeading}
+          </h1>
+          <p className="text-xs sm:text-[13px] text-txt-secondary mt-1 font-normal">
+            {playfulMessage ? playfulMessage.text : 'Your local academic workspace'}
+          </p>
+          <p className="text-xs text-txt-muted mt-2 flex items-center flex-wrap gap-x-2 gap-y-1">
+            <span>{currentDate}</span>
+            <span className="text-txt-muted/60">·</span>
+            <span className="inline-flex items-center space-x-1.5">
+              <span className="w-1.5 h-1.5 rounded-full bg-accent" />
+              <span className="text-txt-primary font-medium tabular-nums">{data?.pending_assignments_count || 0}</span>
+              <span>pending {data?.pending_assignments_count === 1 ? 'task' : 'tasks'}</span>
+            </span>
+            <span className="text-txt-muted">·</span>
+            <span>
+              <span className="text-txt-primary font-medium tabular-nums">{data?.upcoming_exams_count || 0}</span>{' '}
+              {data?.upcoming_exams_count === 1 ? 'exam' : 'exams'} scheduled
+            </span>
+            <span className="text-txt-muted">·</span>
+            <span>
+              <span className="text-txt-primary font-medium tabular-nums">{data?.total_subjects_count || 0}</span>{' '}
+              enrolled {data?.total_subjects_count === 1 ? 'course' : 'courses'}
+            </span>
           </p>
         </div>
 
         {/* Minimal Quick Actions */}
-        <div className="flex items-center space-x-2">
+        <div className="flex items-center space-x-2 shrink-0 self-start sm:self-center">
           <button
             onClick={() => onQuickAction('assignment')}
-            className="px-3 py-1.5 text-xs font-medium text-white bg-accent hover:bg-accent-hover rounded-lg transition-colors flex items-center space-x-1"
+            disabled={isReadOnly}
+            title={isReadOnly ? 'Archived semester is read-only' : undefined}
+            className="h-8 px-3 text-xs font-medium text-white bg-accent hover:bg-accent-hover rounded-lg transition-colors flex items-center space-x-1.5 shadow-none disabled:opacity-40 disabled:cursor-not-allowed"
           >
             <Plus className="w-3.5 h-3.5" />
             <span>Assignment</span>
           </button>
           <button
             onClick={() => onQuickAction('attendance')}
-            className="px-3 py-1.5 text-xs font-medium text-txt-primary bg-surface-elevated hover:bg-surface-hover border border-border-subtle rounded-lg transition-colors"
+            disabled={isReadOnly}
+            title={isReadOnly ? 'Archived semester is read-only' : undefined}
+            className="h-8 px-3 text-xs font-normal text-txt-primary bg-surface-elevated hover:bg-surface-hover border border-border-subtle rounded-lg transition-colors flex items-center space-x-1.5 disabled:opacity-40 disabled:cursor-not-allowed"
           >
-            Attendance
+            <span>Attendance</span>
           </button>
           <button
             onClick={() => onQuickAction('note')}
-            className="px-3 py-1.5 text-xs font-medium text-txt-primary bg-surface-elevated hover:bg-surface-hover border border-border-subtle rounded-lg transition-colors"
+            disabled={isReadOnly}
+            title={isReadOnly ? 'Archived semester is read-only' : undefined}
+            className="h-8 px-3 text-xs font-normal text-txt-primary bg-surface-elevated hover:bg-surface-hover border border-border-subtle rounded-lg transition-colors flex items-center space-x-1.5 disabled:opacity-40 disabled:cursor-not-allowed"
           >
-            Note
+            <span>Note</span>
           </button>
         </div>
       </div>
 
-      {/* 4 Consistent, Restrained Summary Cards (No rainbow decoration) */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-        {/* Attendance Metric */}
-        <div
-          onClick={() => onNavigate('attendance')}
-          className="app-card p-4 rounded-xl cursor-pointer hover:border-border-default group"
-        >
-          <div className="flex items-center justify-between text-xs text-txt-muted">
-            <span className="font-medium">Attendance</span>
-            <UserCheck className="w-4 h-4 text-txt-muted group-hover:text-txt-primary transition-colors" />
-          </div>
-          <div className="mt-2 flex items-baseline space-x-2">
-            <span className="text-2xl font-bold text-txt-primary font-mono">
-              {attendancePct !== null && attendancePct !== undefined ? `${attendancePct}%` : 'N/A'}
-            </span>
-            {isAttendanceWarning && (
-              <span className="text-[10px] font-semibold text-semantic-danger flex items-center space-x-0.5">
-                <AlertCircle className="w-3 h-3" />
-                <span>&lt;{data?.warning_threshold}%</span>
-              </span>
-            )}
-          </div>
-          <p className="mt-1 text-[11px] text-txt-muted">Overall compliance</p>
-        </div>
-
-        {/* Pending Work Metric */}
-        <div
-          onClick={() => onNavigate('assignments')}
-          className="app-card p-4 rounded-xl cursor-pointer hover:border-border-default group"
-        >
-          <div className="flex items-center justify-between text-xs text-txt-muted">
-            <span className="font-medium">Pending Tasks</span>
-            <CheckSquare className="w-4 h-4 text-txt-muted group-hover:text-txt-primary transition-colors" />
-          </div>
-          <div className="mt-2 flex items-baseline space-x-2">
-            <span className="text-2xl font-bold text-txt-primary font-mono">
-              {data?.pending_assignments_count || 0}
-            </span>
-            {(data?.overdue_assignments_count || 0) > 0 && (
-              <span className="text-[10px] font-semibold text-semantic-danger">
-                {data?.overdue_assignments_count} overdue
-              </span>
-            )}
-          </div>
-          <p className="mt-1 text-[11px] text-txt-muted">
-            {data?.completed_assignments_count || 0} completed
-          </p>
-        </div>
-
-        {/* Upcoming Examinations */}
-        <div
-          onClick={() => onNavigate('exams')}
-          className="app-card p-4 rounded-xl cursor-pointer hover:border-border-default group"
-        >
-          <div className="flex items-center justify-between text-xs text-txt-muted">
-            <span className="font-medium">Examinations</span>
-            <Clock className="w-4 h-4 text-txt-muted group-hover:text-txt-primary transition-colors" />
-          </div>
-          <div className="mt-2 flex items-baseline space-x-2">
-            <span className="text-2xl font-bold text-txt-primary font-mono">
-              {data?.upcoming_exams_count || 0}
-            </span>
-          </div>
-          <p className="mt-1 text-[11px] text-txt-muted">
-            {data?.upcoming_exams && data.upcoming_exams.length > 0
-              ? `Next in ${data.upcoming_exams[0].days_remaining}d`
-              : 'None scheduled'}
-          </p>
-        </div>
-
-        {/* Active Courses */}
-        <div
-          onClick={() => onNavigate('subjects')}
-          className="app-card p-4 rounded-xl cursor-pointer hover:border-border-default group"
-        >
-          <div className="flex items-center justify-between text-xs text-txt-muted">
-            <span className="font-medium">Courses</span>
-            <BookOpen className="w-4 h-4 text-txt-muted group-hover:text-txt-primary transition-colors" />
-          </div>
-          <div className="mt-2 flex items-baseline space-x-2">
-            <span className="text-2xl font-bold text-txt-primary font-mono">
-              {data?.total_subjects_count || 0}
-            </span>
-          </div>
-          <p className="mt-1 text-[11px] text-txt-muted">Enrolled subjects</p>
-        </div>
-      </div>
-
-      {/* Main Grid: Prominent Next Class & Upcoming Deadlines */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
-        {/* Left Column (2 cols): Next Class & Deadlines */}
-        <div className="lg:col-span-2 space-y-5">
-          {/* Next Class Hero Card */}
+      {/* Asymmetric Overview: Priority Risks + Next Class (Left) | Semester Progress & Metrics (Right) */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
+        <div className="lg:col-span-7 space-y-4">
+          {/* Next Class Hero Card or Compact Clear Schedule */}
           {data?.next_class ? (
-            <div className="app-panel rounded-xl p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-l-2 border-l-accent">
-              <div>
-                <div className="flex items-center space-x-2">
-                  <span className="text-xs font-semibold text-accent uppercase tracking-wider">
-                    {data.next_class.is_today ? "Today's Next Class" : 'Next Class Session'}
-                  </span>
-                  <span className="text-[10px] font-medium px-1.5 py-0.2 rounded bg-surface-elevated text-txt-secondary border border-border-subtle">
-                    {data.next_class.session_type}
-                  </span>
-                </div>
-                <h3 className="text-base font-bold text-txt-primary mt-1">
-                  {data.next_class.subject_name}
-                </h3>
-                <p className="text-xs text-txt-secondary mt-0.5">
-                  <span className="font-mono font-medium text-txt-primary">
-                    {data.next_class.start_time} - {data.next_class.end_time}
-                  </span>
-                  {data.next_class.room && ` · Room ${data.next_class.room}`}
-                  {data.next_class.instructor && ` · ${data.next_class.instructor}`}
-                </p>
-              </div>
+            <div
+              className="app-panel rounded-xl p-4 sm:p-5 border-l-4 transition-colors"
+              style={{ borderLeftColor: data.next_class.subject_color || 'var(--accent-primary)' }}
+            >
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div className="space-y-1.5">
+                  <div className="flex items-center space-x-2 flex-wrap gap-y-1">
+                    <span className="inline-flex items-center space-x-1.5 text-xs font-medium text-accent">
+                      <span className="w-1.5 h-1.5 rounded-full bg-accent" />
+                      <span>{data.next_class.is_today ? "Today's Next Class" : 'Upcoming Class'}</span>
+                    </span>
+                    <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-surface-elevated text-txt-secondary border border-border-subtle">
+                      {data.next_class.session_type}
+                    </span>
+                    <span className="font-mono text-[10px] text-txt-muted">
+                      {data.next_class.subject_code}
+                    </span>
+                  </div>
 
-              <button
-                onClick={() => onNavigate('timetable')}
-                className="px-3 py-1.5 text-xs font-medium text-txt-primary bg-surface-elevated hover:bg-surface-hover border border-border-subtle rounded-lg transition-colors self-start sm:self-auto shrink-0"
-              >
-                View Timetable
-              </button>
+                  <h3 className="text-base sm:text-lg font-medium text-txt-primary">
+                    {data.next_class.subject_name}
+                  </h3>
+
+                  <div className="text-xs text-txt-secondary flex items-center flex-wrap gap-x-3 gap-y-1">
+                    <span className="font-mono tabular-nums font-medium text-txt-primary flex items-center space-x-1">
+                      <Clock className="w-3.5 h-3.5 text-txt-muted inline-block" />
+                      <span>
+                        {data.next_class.start_time} – {data.next_class.end_time}
+                      </span>
+                    </span>
+                    {data.next_class.room && (
+                      <span className="flex items-center space-x-1">
+                        <MapPin className="w-3.5 h-3.5 text-txt-muted inline-block" />
+                        <span>Room {data.next_class.room}</span>
+                      </span>
+                    )}
+                    {data.next_class.instructor && (
+                      <span className="flex items-center space-x-1">
+                        <User className="w-3.5 h-3.5 text-txt-muted inline-block" />
+                        <span>{data.next_class.instructor}</span>
+                      </span>
+                    )}
+                  </div>
+                </div>
+
+                <button
+                  onClick={() => onNavigate('timetable')}
+                  className="h-8 px-3 text-xs font-medium text-txt-primary bg-surface-elevated hover:bg-surface-hover border border-border-subtle rounded-lg transition-colors self-start sm:self-auto shrink-0 flex items-center space-x-1.5"
+                >
+                  <span>View Timetable</span>
+                  <ChevronRight className="w-3.5 h-3.5 text-txt-muted" />
+                </button>
+              </div>
             </div>
           ) : (
-            <div className="app-panel rounded-xl p-4 text-center text-xs text-txt-muted">
-              No classes scheduled for today.{' '}
+            <div className="app-panel rounded-xl px-4 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div className="flex items-center space-x-3">
+                <div className="w-8 h-8 rounded-lg bg-surface-elevated border border-border-subtle flex items-center justify-center text-txt-muted shrink-0">
+                  <CalendarCheck className="w-4 h-4" />
+                </div>
+                <div>
+                  <p className="text-xs font-medium text-txt-primary">Schedule is clear today</p>
+                  <p className="text-[11px] text-txt-muted">
+                    All academic sessions for today are completed, or no classes are timetabled.
+                  </p>
+                </div>
+              </div>
               <button
                 onClick={() => onNavigate('timetable')}
-                className="text-accent hover:underline font-medium ml-1"
+                className="h-8 px-3 text-xs font-medium text-txt-primary bg-surface-elevated hover:bg-surface-hover border border-border-subtle rounded-lg transition-colors shrink-0 self-start sm:self-auto flex items-center space-x-1.5"
               >
-                View full schedule
+                <span>Timetable</span>
+                <ChevronRight className="w-3.5 h-3.5 text-txt-muted" />
               </button>
             </div>
           )}
 
-          {/* Upcoming Deadlines */}
+          {/* Deterministic Academic Health & Risk Overview */}
           <div className="app-panel rounded-xl p-4 sm:p-5 space-y-3">
-            <div className="flex items-center justify-between pb-2 border-b border-border-subtle">
-              <h3 className="text-sm font-semibold text-txt-primary">Upcoming Deadlines</h3>
-              <button
-                onClick={() => onNavigate('assignments')}
-                className="text-xs text-accent hover:underline font-medium flex items-center space-x-1"
-              >
-                <span>View all ({data?.pending_assignments_count || 0})</span>
-                <ChevronRight className="w-3.5 h-3.5" />
-              </button>
+            <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-border-subtle">
+              <div className="flex items-center space-x-2">
+                <ShieldAlert
+                  className={`w-4 h-4 ${
+                    riskOverview?.overall_health === 'at_risk'
+                      ? 'text-semantic-danger'
+                      : riskOverview?.overall_health === 'attention_needed'
+                      ? 'text-semantic-warning'
+                      : riskOverview?.overall_health === 'healthy'
+                      ? 'text-semantic-success'
+                      : 'text-txt-muted'
+                  }`}
+                />
+                <h3 className="text-sm font-medium text-txt-primary">Academic Health &amp; Risk Alerts</h3>
+              </div>
+              <div className="flex items-center space-x-2">
+                <span
+                  className={`text-[10px] font-mono uppercase px-2 py-0.5 rounded border ${
+                    riskOverview?.overall_health === 'at_risk'
+                      ? 'bg-semantic-danger-subtle text-semantic-danger border-semantic-danger/30'
+                      : riskOverview?.overall_health === 'attention_needed'
+                      ? 'bg-semantic-warning-subtle text-semantic-warning border-semantic-warning/30'
+                      : 'bg-surface-elevated text-txt-secondary border-border-subtle'
+                  }`}
+                >
+                  {(riskOverview?.overall_health || 'insufficient_data').replace('_', ' ')}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => onNavigate('analytics')}
+                  className="text-xs text-accent-text hover:underline font-medium"
+                >
+                  Analytics →
+                </button>
+              </div>
             </div>
 
-            {(!data?.upcoming_deadlines || data.upcoming_deadlines.length === 0) ? (
-              <p className="text-xs text-txt-muted py-6 text-center">
-                All assignments completed. Great job staying ahead!
-              </p>
+            {!riskOverview || riskOverview.alerts.length === 0 ? (
+              <div className="text-xs text-txt-secondary py-1">
+                {!riskOverview || riskOverview.overall_health === 'insufficient_data'
+                  ? 'Add courses, attendance, or assessment records to monitor academic health.'
+                  : 'No academic risks detected under your currently configured thresholds.'}
+              </div>
             ) : (
               <div className="divide-y divide-border-subtle">
-                {data.upcoming_deadlines.map((item) => {
-                  let priorityLabel = item.priority;
-                  let priorityClass = 'text-txt-muted';
-                  if (item.priority === 'urgent') priorityClass = 'text-semantic-danger font-semibold';
-                  else if (item.priority === 'high') priorityClass = 'text-semantic-warning font-semibold';
-
+                {riskOverview.alerts.slice(0, 4).map((alert) => {
+                  const badgeCls =
+                    alert.severity === 'high'
+                      ? 'bg-semantic-danger-subtle text-semantic-danger border-semantic-danger/30'
+                      : alert.severity === 'medium'
+                      ? 'bg-semantic-warning-subtle text-semantic-warning border-semantic-warning/30'
+                      : 'bg-surface-elevated text-txt-secondary border-border-subtle';
                   return (
                     <div
-                      key={item.id}
-                      className="py-2.5 flex items-center justify-between hover:bg-surface-elevated/40 px-2 rounded-lg transition-colors group"
+                      key={alert.uid}
+                      className="py-2.5 first:pt-0 last:pb-0 flex items-start justify-between gap-3"
                     >
-                      <div className="flex items-center space-x-3 min-w-0">
-                        <button
-                          onClick={() => onToggleAssignmentComplete(item)}
-                          className="text-txt-muted hover:text-accent transition-colors shrink-0"
-                          title="Mark completed"
-                        >
-                          <Circle className="w-4 h-4" />
-                        </button>
-                        <div className="min-w-0">
-                          <p className="text-sm font-medium text-txt-primary truncate">
-                            {item.title}
-                          </p>
-                          <p className="text-xs text-txt-secondary flex items-center space-x-1.5 mt-0.5">
-                            <span className="font-mono text-[11px] font-semibold text-txt-primary">
-                              {item.subject_code}
-                            </span>
-                            <span>·</span>
-                            <span className={item.is_overdue ? 'text-semantic-danger font-medium' : ''}>
-                              Due {item.due_date.slice(0, 10)}
-                            </span>
-                          </p>
-                        </div>
-                      </div>
-
-                      <div className="flex items-center space-x-2 shrink-0 ml-3">
-                        {item.is_overdue && (
-                          <span className="text-[10px] font-medium text-semantic-danger px-1.5 py-0.2 rounded bg-semantic-danger-subtle">
-                            Overdue
+                      <div className="min-w-0 space-y-0.5">
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <span className={`text-[10px] font-mono uppercase px-1.5 py-0.5 rounded border ${badgeCls}`}>
+                            {alert.severity}
                           </span>
-                        )}
-                        <span className={`text-[10px] uppercase tracking-wider font-mono ${priorityClass}`}>
-                          {priorityLabel}
-                        </span>
+                          <span className="text-xs font-medium text-txt-primary truncate">{alert.title}</span>
+                          {alert.supporting_metric && (
+                            <span className="text-[11px] font-mono tabular-nums text-txt-secondary">
+                              {alert.supporting_metric}
+                            </span>
+                          )}
+                        </div>
+                        <p className="text-[11px] text-txt-secondary leading-relaxed">{alert.reason}</p>
                       </div>
+                      <button
+                        type="button"
+                        onClick={() => onNavigate(alert.deep_link_tab)}
+                        className="text-xs text-accent-text hover:underline shrink-0 font-medium pt-0.5"
+                      >
+                        Review →
+                      </button>
                     </div>
                   );
                 })}
               </div>
             )}
+
+            {riskOverview && riskOverview.insufficient_data_notes.length > 0 && (
+              <div className="pt-1 text-[11px] text-txt-muted space-y-0.5 border-t border-border-subtle">
+                {riskOverview.insufficient_data_notes.slice(0, 2).map((note, idx) => (
+                  <p key={idx}>• {note}</p>
+                ))}
+              </div>
+            )}
           </div>
         </div>
 
-        {/* Right Column (1 col): Exams & Today's Schedule */}
-        <div className="space-y-5">
-          {/* Upcoming Exams Countdown */}
-          <div className="app-panel rounded-xl p-4 sm:p-5 space-y-3">
-            <div className="flex items-center justify-between pb-2 border-b border-border-subtle">
-              <h3 className="text-sm font-semibold text-txt-primary">Exam Countdown</h3>
-              <button
-                onClick={() => onNavigate('exams')}
-                className="text-xs text-accent hover:underline font-medium"
-              >
-                All Exams
-              </button>
-            </div>
-
-            {(!data?.upcoming_exams || data.upcoming_exams.length === 0) ? (
-              <p className="text-xs text-txt-muted py-4 text-center">No upcoming examinations.</p>
-            ) : (
-              <div className="space-y-2">
-                {data.upcoming_exams.map((e) => (
-                  <div
-                    key={e.id}
-                    className="p-2.5 rounded-lg border border-border-subtle bg-surface text-xs space-y-1 hover:border-border-default transition-colors"
-                  >
-                    <div className="flex items-center justify-between">
-                      <span className="font-semibold text-txt-primary truncate mr-2">{e.title}</span>
-                      <span className={`font-mono text-[11px] font-bold shrink-0 ${
-                        e.days_remaining <= 1 ? 'text-semantic-danger' : e.is_imminent ? 'text-semantic-warning' : 'text-accent'
-                      }`}>
-                        {e.days_remaining === 0 ? 'Today' : e.days_remaining === 1 ? 'Tomorrow' : `${e.days_remaining}d`}
-                      </span>
-                    </div>
-                    <p className="text-txt-muted text-[11px]">
-                      {e.subject_code} · {e.exam_date} at {e.start_time}
-                    </p>
-                  </div>
-                ))}
-              </div>
-            )}
+        {/* Right Column (5 cols): Semester Progress & Compliance Visualisation */}
+        <div className="lg:col-span-5 app-panel rounded-xl p-4 sm:p-5 flex flex-col justify-between space-y-4">
+          <div className="flex items-center justify-between pb-2 border-b border-border-subtle">
+            <h3 className="text-sm font-medium text-txt-primary">Semester Progress</h3>
+            <button
+              type="button"
+              onClick={() => onNavigate('performance')}
+              className="text-xs text-accent-text hover:underline font-medium"
+            >
+              Performance →
+            </button>
           </div>
 
-          {/* Today's Schedule */}
-          <div className="app-panel rounded-xl p-4 sm:p-5 space-y-3">
-            <div className="flex items-center justify-between pb-2 border-b border-border-subtle">
-              <h3 className="text-sm font-semibold text-txt-primary">Today's Sessions</h3>
-              <button
-                onClick={() => onNavigate('timetable')}
-                className="text-xs text-accent hover:underline font-medium"
-              >
-                Timetable
-              </button>
+          {/* Attendance Visualisation */}
+          <div
+            onClick={() => onNavigate('attendance')}
+            className="p-3.5 rounded-lg bg-surface-elevated/60 border border-border-subtle cursor-pointer hover:border-border-default transition-colors space-y-2"
+          >
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-medium text-txt-secondary flex items-center space-x-1.5">
+                <UserCheck className="w-3.5 h-3.5 text-txt-muted" />
+                <span>Attendance Compliance</span>
+              </span>
+              <span className="text-lg font-semibold font-mono tabular-nums text-txt-primary">
+                {attendancePct !== null && attendancePct !== undefined ? `${attendancePct}%` : 'N/A'}
+              </span>
             </div>
+            <div className="w-full h-2 rounded-full bg-surface border border-border-subtle overflow-hidden">
+              <div
+                className={`h-full rounded-full transition-all duration-300 ${
+                  isAttendanceWarning ? 'bg-semantic-danger' : 'bg-accent'
+                }`}
+                style={{ width: `${Math.min(100, attendancePct ?? 0)}%` }}
+              />
+            </div>
+            <div className="flex items-center justify-between text-[11px] text-txt-muted">
+              <span>Target: {data?.warning_threshold ?? 75}%</span>
+              <span className={isAttendanceWarning ? 'text-semantic-danger font-medium' : 'text-txt-secondary'}>
+                {attendancePct === null || attendancePct === undefined
+                  ? 'No classes recorded yet'
+                  : isAttendanceWarning
+                  ? 'Below target threshold'
+                  : 'Meeting target'}
+              </span>
+            </div>
+          </div>
 
-            {(!data?.today_sessions || data.today_sessions.length === 0) ? (
-              <p className="text-xs text-txt-muted py-4 text-center">No classes today.</p>
-            ) : (
-              <div className="space-y-2">
-                {data.today_sessions.map((s) => (
-                  <div
-                    key={s.id}
-                    className="p-2.5 rounded-lg border border-border-subtle bg-surface text-xs space-y-1"
-                  >
-                    <div className="flex items-center justify-between">
-                      <span className="font-semibold text-txt-primary">{s.subject_name}</span>
-                      <span className="font-mono text-[11px] text-txt-secondary">
-                        {s.start_time} - {s.end_time}
-                      </span>
-                    </div>
-                    <p className="text-txt-muted text-[11px]">
-                      {s.subject_code} {s.room ? `· Room ${s.room}` : ''}
-                    </p>
-                  </div>
-                ))}
+          {/* Compact Actionable Counters (Varied Hierarchy) */}
+          <div className="grid grid-cols-3 gap-2.5">
+            <button
+              type="button"
+              onClick={() => onNavigate('assignments')}
+              className="p-3 rounded-lg bg-surface border border-border-subtle hover:border-border-default text-left transition-colors"
+            >
+              <div className="flex items-center justify-between text-[11px] text-txt-muted">
+                <span>Tasks</span>
+                <CheckSquare className="w-3.5 h-3.5" />
               </div>
-            )}
+              <div className="mt-1.5 text-xl font-semibold font-mono tabular-nums text-txt-primary">
+                {data?.pending_assignments_count || 0}
+              </div>
+              <div className="text-[10px] text-txt-muted truncate mt-0.5">
+                {(data?.overdue_assignments_count || 0) > 0 ? (
+                  <span className="text-semantic-danger font-medium">{data?.overdue_assignments_count} overdue</span>
+                ) : (
+                  `${data?.completed_assignments_count || 0} done`
+                )}
+              </div>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => onNavigate('exams')}
+              className="p-3 rounded-lg bg-surface border border-border-subtle hover:border-border-default text-left transition-colors"
+            >
+              <div className="flex items-center justify-between text-[11px] text-txt-muted">
+                <span>Exams</span>
+                <Clock className="w-3.5 h-3.5" />
+              </div>
+              <div className="mt-1.5 text-xl font-semibold font-mono tabular-nums text-txt-primary">
+                {data?.upcoming_exams_count || 0}
+              </div>
+              <div className="text-[10px] text-txt-muted truncate mt-0.5">
+                {data?.upcoming_exams && data.upcoming_exams.length > 0
+                  ? `Next in ${data.upcoming_exams[0].days_remaining}d`
+                  : 'None scheduled'}
+              </div>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => onNavigate('subjects')}
+              className="p-3 rounded-lg bg-surface border border-border-subtle hover:border-border-default text-left transition-colors"
+            >
+              <div className="flex items-center justify-between text-[11px] text-txt-muted">
+                <span>Courses</span>
+                <BookOpen className="w-3.5 h-3.5" />
+              </div>
+              <div className="mt-1.5 text-xl font-semibold font-mono tabular-nums text-txt-primary">
+                {data?.total_subjects_count || 0}
+              </div>
+              <div className="text-[10px] text-txt-muted truncate mt-0.5">Enrolled</div>
+            </button>
           </div>
         </div>
       </div>
 
-      {/* Secondary Analytics: Lower Section */}
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-5 pt-2">
-        {/* Course Attendance Overview */}
+      {/* Balanced 3-Column Grid: Deadlines, Exam Countdown & Today's Sessions */}
+      <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4 items-start">
+        {/* Column 1: Upcoming Deadlines */}
         <div className="app-panel rounded-xl p-4 sm:p-5 space-y-3">
           <div className="flex items-center justify-between pb-2 border-b border-border-subtle">
-            <h3 className="text-sm font-semibold text-txt-primary">Attendance by Course</h3>
+            <h3 className="text-sm font-medium text-txt-primary">Upcoming Deadlines</h3>
             <button
-              onClick={() => onNavigate('attendance')}
-              className="text-xs text-accent hover:underline font-medium"
+              type="button"
+              onClick={() => onNavigate('assignments')}
+              className="text-xs text-accent-text hover:underline font-medium flex items-center space-x-1"
             >
-              Details
+              <span>View all ({data?.pending_assignments_count || 0})</span>
+              <ChevronRight className="w-3.5 h-3.5" />
             </button>
           </div>
 
-          {(!data?.subject_attendance || data.subject_attendance.length === 0) ? (
-            <p className="text-xs text-txt-muted py-4 text-center">No attendance logged yet.</p>
+          {!data?.upcoming_deadlines || data.upcoming_deadlines.length === 0 ? (
+            <div className="py-4 px-3 flex flex-col items-center justify-center text-center">
+              <div className="w-8 h-8 rounded-lg bg-surface-elevated border border-border-subtle flex items-center justify-center text-txt-secondary mb-2">
+                <CheckCircle2 className="w-4 h-4" />
+              </div>
+              <p className="text-xs font-medium text-txt-primary">No pending assignments</p>
+              <p className="text-[11px] text-txt-secondary mt-0.5">
+                Coursework deliverables are up to date.
+              </p>
+              {!isReadOnly && (
+                <button
+                  type="button"
+                  onClick={() => onQuickAction('assignment')}
+                  className="mt-2.5 h-7 px-2.5 text-[11px] font-medium text-txt-primary bg-surface-elevated hover:bg-surface-hover border border-border-subtle rounded-md transition-colors inline-flex items-center space-x-1"
+                >
+                  <Plus className="w-3 h-3" />
+                  <span>Add Assignment</span>
+                </button>
+              )}
+            </div>
+          ) : (
+            <div className="divide-y divide-border-subtle">
+              {data.upcoming_deadlines.map((item) => {
+                let priorityClass = 'text-txt-muted';
+                if (item.priority === 'urgent') priorityClass = 'text-semantic-danger font-medium';
+                else if (item.priority === 'high') priorityClass = 'text-semantic-warning font-medium';
+
+                return (
+                  <div
+                    key={item.id}
+                    className="py-2.5 first:pt-0 last:pb-0 flex items-center justify-between hover:bg-surface-elevated/40 px-2 rounded-lg transition-colors group"
+                  >
+                    <div className="flex items-center space-x-3 min-w-0">
+                      <button
+                        type="button"
+                        onClick={() => !isReadOnly && onToggleAssignmentComplete(item)}
+                        disabled={isReadOnly}
+                        className="text-txt-muted hover:text-accent transition-colors shrink-0 disabled:opacity-40 disabled:cursor-not-allowed"
+                        title={isReadOnly ? 'Archived semester is read-only' : 'Mark completed'}
+                      >
+                        <Circle className="w-4 h-4" />
+                      </button>
+                      <div className="min-w-0">
+                        <p className="text-xs font-normal text-txt-primary truncate">
+                          {item.title}
+                        </p>
+                        <p className="text-[11px] text-txt-secondary flex items-center space-x-1.5 mt-0.5">
+                          <span className="font-mono text-[10px] text-txt-primary">
+                            {item.subject_code}
+                          </span>
+                          <span>·</span>
+                          <span className={item.is_overdue ? 'text-semantic-danger font-medium' : ''}>
+                            Due {item.due_date.slice(0, 10)}
+                          </span>
+                        </p>
+                      </div>
+                    </div>
+
+                    <div className="flex items-center space-x-2 shrink-0 ml-3">
+                      {item.is_overdue && (
+                        <span className="text-[10px] font-medium text-semantic-danger px-1.5 py-0.5 rounded bg-semantic-danger-subtle">
+                          Overdue
+                        </span>
+                      )}
+                      <span className={`text-[10px] font-mono capitalize ${priorityClass}`}>
+                        {item.priority}
+                      </span>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
+
+        {/* Column 2: Exam Countdown */}
+        <div className="app-panel rounded-xl p-4 sm:p-5 space-y-3">
+          <div className="flex items-center justify-between pb-2 border-b border-border-subtle">
+            <h3 className="text-sm font-medium text-txt-primary">Exam Countdown</h3>
+            <button
+              type="button"
+              onClick={() => onNavigate('exams')}
+              className="text-xs text-accent-text hover:underline font-medium flex items-center space-x-1"
+            >
+              <span>All Exams</span>
+              <ChevronRight className="w-3.5 h-3.5" />
+            </button>
+          </div>
+
+          {!data?.upcoming_exams || data.upcoming_exams.length === 0 ? (
+            <div className="py-4 px-3 flex flex-col items-center justify-center text-center">
+              <div className="w-8 h-8 rounded-lg bg-surface-elevated border border-border-subtle flex items-center justify-center text-txt-secondary mb-2">
+                <Clock className="w-4 h-4" />
+              </div>
+              <p className="text-xs font-medium text-txt-primary">No upcoming examinations</p>
+              <p className="text-[11px] text-txt-secondary mt-0.5">
+                Scheduled dates will appear here once added.
+              </p>
+              {!isReadOnly && (
+                <button
+                  type="button"
+                  onClick={() => onNavigate('exams')}
+                  className="mt-2.5 h-7 px-2.5 text-[11px] font-medium text-txt-primary bg-surface-elevated hover:bg-surface-hover border border-border-subtle rounded-md transition-colors inline-flex items-center space-x-1"
+                >
+                  <Plus className="w-3 h-3" />
+                  <span>Schedule Exam</span>
+                </button>
+              )}
+            </div>
+          ) : (
+            <div className="space-y-2">
+              {data.upcoming_exams.map((e) => (
+                <div
+                  key={e.id}
+                  className="p-2.5 rounded-lg border border-border-subtle bg-surface text-xs space-y-1 hover:border-border-default transition-colors"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-medium text-txt-primary truncate">{e.title}</span>
+                    <span
+                      className={`font-mono tabular-nums text-[11px] font-medium shrink-0 ${
+                        e.days_remaining <= 1
+                          ? 'text-semantic-danger'
+                          : e.is_imminent
+                          ? 'text-semantic-warning'
+                          : 'text-accent-text'
+                      }`}
+                    >
+                      {e.days_remaining === 0
+                        ? 'Today'
+                        : e.days_remaining === 1
+                        ? 'Tomorrow'
+                        : `${e.days_remaining}d`}
+                    </span>
+                  </div>
+                  <p className="text-txt-secondary text-[11px]">
+                    {e.subject_code} · {e.exam_date} at {e.start_time}
+                  </p>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+
+        {/* Column 3: Today's Sessions */}
+        <div className="app-panel rounded-xl p-4 sm:p-5 space-y-3 md:col-span-2 xl:col-span-1">
+          <div className="flex items-center justify-between pb-2 border-b border-border-subtle">
+            <h3 className="text-sm font-medium text-txt-primary">Today&apos;s Sessions</h3>
+            <button
+              type="button"
+              onClick={() => onNavigate('timetable')}
+              className="text-xs text-accent-text hover:underline font-medium flex items-center space-x-1"
+            >
+              <span>Timetable</span>
+              <ChevronRight className="w-3.5 h-3.5" />
+            </button>
+          </div>
+
+          {!data?.today_sessions || data.today_sessions.length === 0 ? (
+            <div className="py-4 px-3 flex flex-col items-center justify-center text-center">
+              <div className="w-8 h-8 rounded-lg bg-surface-elevated border border-border-subtle flex items-center justify-center text-txt-secondary mb-2">
+                <Calendar className="w-4 h-4" />
+              </div>
+              <p className="text-xs font-medium text-txt-primary">No sessions today</p>
+              <p className="text-[11px] text-txt-secondary mt-0.5">
+                No classes are scheduled on your timetable today.
+              </p>
+              {!isReadOnly && (
+                <button
+                  type="button"
+                  onClick={() => onNavigate('timetable')}
+                  className="mt-2.5 h-7 px-2.5 text-[11px] font-medium text-txt-primary bg-surface-elevated hover:bg-surface-hover border border-border-subtle rounded-md transition-colors inline-flex items-center space-x-1"
+                >
+                  <Plus className="w-3 h-3" />
+                  <span>Open Timetable</span>
+                </button>
+              )}
+            </div>
+          ) : (
+            <div className="space-y-2">
+              {data.today_sessions.map((s) => (
+                <div
+                  key={s.id}
+                  className="p-2.5 rounded-lg border border-border-subtle bg-surface text-xs space-y-1"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-medium text-txt-primary truncate">{s.subject_name}</span>
+                    <span className="font-mono tabular-nums text-[11px] text-txt-secondary shrink-0">
+                      {s.start_time} – {s.end_time}
+                    </span>
+                  </div>
+                  <p className="text-txt-secondary text-[11px]">
+                    {s.subject_code} {s.room ? `· Room ${s.room}` : ''}
+                  </p>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      </div>
+
+      {/* Secondary Overview: Attendance by Course & Recent Notes */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 items-start">
+        {/* Course Attendance Overview */}
+        <div className="app-panel rounded-xl p-4 sm:p-5 space-y-3">
+          <div className="flex items-center justify-between pb-2 border-b border-border-subtle">
+            <h3 className="text-sm font-medium text-txt-primary">Attendance by Course</h3>
+            <button
+              type="button"
+              onClick={() => onNavigate('attendance')}
+              className="text-xs text-accent-text hover:underline font-medium flex items-center space-x-1"
+            >
+              <span>Details</span>
+              <ChevronRight className="w-3.5 h-3.5" />
+            </button>
+          </div>
+
+          {!data?.subject_attendance || data.subject_attendance.length === 0 ? (
+            <div className="py-4 px-3 flex flex-col items-center justify-center text-center">
+              <div className="w-8 h-8 rounded-lg bg-surface-elevated border border-border-subtle flex items-center justify-center text-txt-secondary mb-2">
+                <UserCheck className="w-4 h-4" />
+              </div>
+              <p className="text-xs font-medium text-txt-primary">No attendance logged</p>
+              <p className="text-[11px] text-txt-secondary mt-0.5">
+                Course attendance rates appear after logging sessions.
+              </p>
+              {!isReadOnly && (
+                <button
+                  type="button"
+                  onClick={() => onQuickAction('attendance')}
+                  className="mt-2.5 h-7 px-2.5 text-[11px] font-medium text-txt-primary bg-surface-elevated hover:bg-surface-hover border border-border-subtle rounded-md transition-colors inline-flex items-center space-x-1"
+                >
+                  <Plus className="w-3 h-3" />
+                  <span>Log Attendance</span>
+                </button>
+              )}
+            </div>
           ) : (
             <div className="space-y-2.5">
               {data.subject_attendance.map((s) => (
                 <div key={s.subject_id} className="space-y-1">
-                  <div className="flex items-center justify-between text-xs">
-                    <span className="font-medium text-txt-secondary">{s.subject_name} ({s.subject_code})</span>
-                    <span className={`font-mono font-semibold ${s.is_warning ? 'text-semantic-danger' : 'text-txt-primary'}`}>
+                  <div className="flex items-center justify-between text-xs gap-2">
+                    <span className="text-txt-secondary truncate">
+                      {s.subject_name} ({s.subject_code})
+                    </span>
+                    <span
+                      className={`font-mono tabular-nums font-medium shrink-0 ${
+                        s.is_warning ? 'text-semantic-danger' : 'text-txt-primary'
+                      }`}
+                    >
                       {s.percentage !== null ? `${s.percentage}%` : 'N/A'}
                     </span>
                   </div>
                   <div className="w-full bg-surface-elevated rounded-full h-1.5 overflow-hidden">
                     <div
-                      className={`h-full ${s.is_warning ? 'bg-semantic-danger' : 'bg-accent'}`}
+                      className={`h-full transition-all duration-300 ${s.is_warning ? 'bg-semantic-danger' : 'bg-accent'}`}
                       style={{ width: `${s.percentage || 0}%` }}
-                    ></div>
+                    />
                   </div>
                 </div>
               ))}
@@ -410,17 +716,37 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
         {/* Recent Notes */}
         <div className="app-panel rounded-xl p-4 sm:p-5 space-y-3">
           <div className="flex items-center justify-between pb-2 border-b border-border-subtle">
-            <h3 className="text-sm font-semibold text-txt-primary">Recent Notes</h3>
+            <h3 className="text-sm font-medium text-txt-primary">Recent Notes</h3>
             <button
+              type="button"
               onClick={() => onNavigate('notes')}
-              className="text-xs text-accent hover:underline font-medium"
+              className="text-xs text-accent-text hover:underline font-medium flex items-center space-x-1"
             >
-              All Notes
+              <span>All Notes</span>
+              <ChevronRight className="w-3.5 h-3.5" />
             </button>
           </div>
 
-          {(!data?.recent_notes || data.recent_notes.length === 0) ? (
-            <p className="text-xs text-txt-muted py-4 text-center">No notes written yet.</p>
+          {!data?.recent_notes || data.recent_notes.length === 0 ? (
+            <div className="py-4 px-3 flex flex-col items-center justify-center text-center">
+              <div className="w-8 h-8 rounded-lg bg-surface-elevated border border-border-subtle flex items-center justify-center text-txt-secondary mb-2">
+                <FileText className="w-4 h-4" />
+              </div>
+              <p className="text-xs font-medium text-txt-primary">No notes written yet</p>
+              <p className="text-[11px] text-txt-secondary mt-0.5">
+                Capture lecture summaries and study references in Notes.
+              </p>
+              {!isReadOnly && (
+                <button
+                  type="button"
+                  onClick={() => onQuickAction('note')}
+                  className="mt-2.5 h-7 px-2.5 text-[11px] font-medium text-txt-primary bg-surface-elevated hover:bg-surface-hover border border-border-subtle rounded-md transition-colors inline-flex items-center space-x-1"
+                >
+                  <Plus className="w-3 h-3" />
+                  <span>Create Note</span>
+                </button>
+              )}
+            </div>
           ) : (
             <div className="space-y-2">
               {data.recent_notes.map((n) => (
@@ -430,7 +756,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
                   className="p-2.5 rounded-lg border border-border-subtle bg-surface text-xs hover:border-border-default cursor-pointer transition-colors"
                 >
                   <p className="font-medium text-txt-primary truncate">{n.title}</p>
-                  <p className="text-[11px] text-txt-muted mt-0.5">
+                  <p className="text-[11px] text-txt-secondary mt-0.5">
                     {n.subject_code || 'General'} {n.tags ? `· ${n.tags}` : ''}
                   </p>
                 </div>
