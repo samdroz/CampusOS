@@ -15,6 +15,8 @@ import {
   isMigrationNoticeDismissed,
 } from '../utils/migrationNotice';
 import { Sidebar } from '../components/Sidebar';
+import { ProfileAvatar } from '../components/ProfileAvatar';
+import { Drawer, DatePicker, TimePicker, partsTo24Hour, parseDisplayToIso } from '../components/ui';
 import { DashboardPage } from '../pages/DashboardPage';
 import { SettingsPage } from '../pages/SettingsPage';
 import { ToastProvider } from '../components/Toast';
@@ -135,23 +137,23 @@ describe('Persistent Migration Welcome Banner Dismissal', () => {
 });
 
 describe('Sidebar Branding and Navigation', () => {
-  it('removes subtitle v1.1.0 · Academic Suite and renders uppercase group headings', () => {
+  it('renders 5-category navigation and CampusOS brand', () => {
     render(
       <Sidebar
-        currentPage="dashboard"
-        onNavigate={vi.fn()}
+        currentSection="today"
+        onSelectSection={vi.fn()}
         onOpenSettingsSection={vi.fn()}
-        isCollapsed={false}
-        onToggleCollapse={vi.fn()}
         studentName="Sam"
       />
     );
 
     expect(screen.getByText('CampusOS')).toBeTruthy();
     expect(screen.queryByText(/Academic Suite/i)).toBeNull();
-    expect(screen.getByText('Workspace')).toBeTruthy();
-    expect(screen.getByText('Academics')).toBeTruthy();
-    expect(screen.getByText('Management')).toBeTruthy();
+    expect(screen.getAllByText('Today').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('Classes').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('Work').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('Progress').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('Setup').length).toBeGreaterThan(0);
   });
 });
 
@@ -177,17 +179,110 @@ describe('Independent Settings Sections', () => {
       </ToastProvider>
     );
 
-    expect(screen.getByText('Dark Theme')).toBeTruthy();
-    expect(screen.getByText('Light Theme')).toBeTruthy();
+    expect(screen.getByText('Light')).toBeTruthy();
+    expect(screen.getByText('Dark')).toBeTruthy();
+    expect(screen.getByText('System')).toBeTruthy();
     expect(screen.queryByText('Save Profile Changes')).toBeNull();
 
     fireEvent.click(screen.getByRole('tab', { name: /About CampusOS/i }));
-    expect(screen.getByText(/Academic Lifecycle Update/i)).toBeTruthy();
+    expect(screen.getByText(/Design & Experience Update/i)).toBeTruthy();
+    expect(screen.getByText(/Schema v7/i)).toBeTruthy();
     expect(screen.getByText(/Offline-First & Local Data Privacy/i)).toBeTruthy();
-    expect(screen.queryByText('Dark Theme')).toBeNull();
+    expect(screen.queryByText('Warm paper default for daytime study')).toBeNull();
 
     fireEvent.click(screen.getByRole('tab', { name: /Preferences/i }));
     expect(screen.getByRole('switch')).toBeTruthy();
+    expect(screen.queryByLabelText(/Default Attendance Threshold/i)).toBeNull();
+  });
+});
+
+describe('Sidebar Settings Highlighting & ProfileAvatar', () => {
+  it('does not highlight Today when currentSection is null (Settings active)', () => {
+    render(
+      <Sidebar
+        currentSection={null}
+        isInSettings
+        onSelectSection={vi.fn()}
+        onOpenSettingsSection={vi.fn()}
+        onOpenAvatarPicker={vi.fn()}
+        studentName="Sam Droz"
+      />
+    );
+
+    const todayBtns = screen.getAllByRole('button', { name: /Today/i });
+    todayBtns.forEach((btn) => {
+      expect(btn.className).not.toContain('bg-[var(--primary)]');
+    });
+    const profileBtn = screen.getByTitle('Open profile & settings');
+    expect(profileBtn.className).toContain('bg-[var(--primary-bg)]');
+  });
+
+  it('renders ProfileAvatar for initials, builtin, and broken image fallback', () => {
+    const { rerender } = render(
+      <ProfileAvatar name="Sam Droz" avatarMode="initials" avatarInitialsColor="#2E7D5B" />
+    );
+    expect(screen.getByText('SD')).toBeTruthy();
+
+    rerender(<ProfileAvatar name="Sam Droz" avatarMode="builtin" avatarId="astronaut" />);
+    const img = screen.getByRole('img', { name: /Sam Droz profile picture/i }) as HTMLImageElement;
+    expect(img.getAttribute('src')).toBe('/avatars/astronaut.png');
+    fireEvent.error(img);
+    expect(screen.getByText('SD')).toBeTruthy();
+  });
+});
+
+describe('Drawer Focus Stability, DatePicker & TimePicker', () => {
+  it('keeps focus inside TimePicker hour input while typing digits even when parent re-renders with inline onClose', () => {
+    const Wrapper: React.FC = () => {
+      const [title, setTitle] = React.useState('');
+      const [time, setTime] = React.useState('09:00');
+      const [open, setOpen] = React.useState(true);
+      return (
+        <Drawer isOpen={open} onClose={() => setOpen(false)} title="Event">
+          <input
+            aria-label="Event name"
+            value={title}
+            onChange={(e) => setTitle(e.target.value)}
+          />
+          <TimePicker value={time} onChange={setTime} ariaLabel="Start time" />
+        </Drawer>
+      );
+    };
+
+    render(<Wrapper />);
+    const hourInput = screen.getByLabelText('Start time hour') as HTMLInputElement;
+    hourInput.focus();
+    expect(document.activeElement).toBe(hourInput);
+
+    fireEvent.change(hourInput, { target: { value: '1' } });
+    expect(document.activeElement).toBe(hourInput);
+
+    fireEvent.change(hourInput, { target: { value: '11' } });
+    expect(document.activeElement).toBe(hourInput);
+    expect(hourInput.value).toBe('11');
+  });
+
+  it('validates leap years, invalid dates, and AM/PM conversions accurately', () => {
+    expect(parseDisplayToIso('29/02/2024')).toEqual({ valid: true, iso: '2024-02-29' });
+    expect(parseDisplayToIso('29/02/2025').valid).toBe(false);
+    expect(parseDisplayToIso('31/04/2026').valid).toBe(false);
+
+    expect(partsTo24Hour('12', '30', 'AM', false)).toEqual({ valid: true, hhmm: '00:30' });
+    expect(partsTo24Hour('12', '30', 'PM', false)).toEqual({ valid: true, hhmm: '12:30' });
+    expect(partsTo24Hour('02', '45', 'PM', false)).toEqual({ valid: true, hhmm: '14:45' });
+    expect(partsTo24Hour('13', '00', 'AM', false).valid).toBe(false);
+    expect(partsTo24Hour('10', '75', 'AM', false).valid).toBe(false);
+  });
+
+  it('renders DatePicker manual entry and updates ISO date on valid DD/MM/YYYY', () => {
+    const onChange = vi.fn();
+    render(<DatePicker value="2026-12-10" onChange={onChange} ariaLabel="Due date" />);
+    const input = screen.getByLabelText('Due date') as HTMLInputElement;
+    expect(input.value).toBe('10/12/2026');
+    fireEvent.focus(input);
+    fireEvent.change(input, { target: { value: '29/02/2024' } });
+    fireEvent.blur(input);
+    expect(onChange).toHaveBeenCalledWith('2024-02-29');
   });
 });
 
@@ -215,18 +310,16 @@ describe('Dashboard Layout and Empty States', () => {
       <DashboardPage
         data={emptyOverview}
         loading={false}
-        studentName="Sam"
-        onNavigate={vi.fn()}
+        onNavigateTab={vi.fn()}
         onQuickAction={vi.fn()}
         onToggleAssignmentComplete={vi.fn()}
       />
     );
 
-    expect(screen.getByText('Upcoming Deadlines')).toBeTruthy();
-    expect(screen.getByText('Exam Countdown')).toBeTruthy();
-    expect(screen.getByText("Today's Sessions")).toBeTruthy();
-    expect(screen.getByRole('button', { name: /Add Assignment/i })).toBeTruthy();
-    expect(screen.getByRole('button', { name: /Schedule Exam/i })).toBeTruthy();
-    expect(screen.getByRole('button', { name: /Create Note/i })).toBeTruthy();
+    expect(screen.getByText('Due soon')).toBeTruthy();
+    expect(screen.getByText('Attendance buffer')).toBeTruthy();
+    expect(screen.getByText('No classes today')).toBeTruthy();
+    expect(screen.getByRole('button', { name: /Add assignment/i })).toBeTruthy();
+    expect(screen.getByRole('button', { name: /Open timetable/i })).toBeTruthy();
   });
 });

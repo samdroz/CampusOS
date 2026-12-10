@@ -50,6 +50,8 @@ def create_subject(data: SubjectCreate, db: Session = Depends(get_db)):
         semester_id=sem.id,
         name=data.name.strip(),
         code=code_upper,
+        short_name=data.short_name.strip() if data.short_name else None,
+        subject_type=data.subject_type,
         description=data.description,
         color=data.color,
         instructor=data.instructor,
@@ -110,6 +112,10 @@ def update_subject(subject_id: int, data: SubjectUpdate, db: Session = Depends(g
 
     if data.name is not None:
         subject.name = data.name.strip()
+    if "short_name" in data.model_fields_set:
+        subject.short_name = data.short_name.strip() if data.short_name else None
+    if data.subject_type is not None:
+        subject.subject_type = data.subject_type
     if data.description is not None:
         subject.description = data.description
     if data.color is not None:

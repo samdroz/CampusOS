@@ -1,0 +1,279 @@
+import React, { useState, useEffect } from 'react';
+import { AttendanceStatus, Priority, Subject } from '../types';
+import { Button, DatePicker, Drawer, TimePicker } from './ui';
+import { QuickAddKind } from './Header';
+
+interface QuickAddDrawerProps {
+  kind: QuickAddKind | null;
+  subjects: Subject[];
+  onClose: () => void;
+  onCreateSubject: (data: any) => Promise<void>;
+  onCreateAssignment: (data: any) => Promise<void>;
+  onCreateExam: (data: any) => Promise<void>;
+  onCreateNote: (data: any) => Promise<void>;
+  onCreateSession: (data: any) => Promise<void>;
+  onCreateAttendance: (data: any) => Promise<void>;
+}
+
+export const QuickAddDrawer: React.FC<QuickAddDrawerProps> = ({
+  kind,
+  subjects,
+  onClose,
+  onCreateSubject,
+  onCreateAssignment,
+  onCreateExam,
+  onCreateNote,
+  onCreateSession,
+  onCreateAttendance,
+}) => {
+  const [title, setTitle] = useState('');
+  const [code, setCode] = useState('');
+  const [subjectId, setSubjectId] = useState<number>(subjects[0]?.id || 0);
+  const [date, setDate] = useState(() => new Date().toISOString().slice(0, 10));
+  const [startTime, setStartTime] = useState('09:00');
+  const [endTime, setEndTime] = useState('09:50');
+  const [dayOfWeek, setDayOfWeek] = useState(0);
+  const [room, setRoom] = useState('');
+  const [priority, setPriority] = useState<Priority>('medium');
+  const [attStatus, setAttStatus] = useState<AttendanceStatus>('present');
+  const [noteContent, setNoteContent] = useState('');
+  const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    if (!kind) return;
+    setTitle('');
+    setCode('');
+    setSubjectId(subjects[0]?.id || 0);
+    setDate(new Date().toISOString().slice(0, 10));
+    setStartTime('09:00');
+    setEndTime('09:50');
+    setRoom('');
+    setNoteContent('');
+  }, [kind, subjects]);
+
+  if (!kind) return null;
+
+  const titles: Record<QuickAddKind, string> = {
+    assignment: 'Add assignment',
+    attendance: 'Record attendance',
+    note: 'Add note',
+    exam: 'Schedule exam',
+    session: 'Add class slot',
+    subject: 'Add subject',
+  };
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setSaving(true);
+    try {
+      if (kind === 'subject') {
+        await onCreateSubject({ name: title.trim(), code: code.trim().toUpperCase(), credits: 3 });
+      } else if (kind === 'assignment') {
+        await onCreateAssignment({ subject_id: subjectId, title: title.trim(), due_date: date, priority });
+      } else if (kind === 'exam') {
+        await onCreateExam({ subject_id: subjectId, title: title.trim(), exam_date: date, start_time: startTime, location: room || undefined });
+      } else if (kind === 'note') {
+        await onCreateNote({ subject_id: subjectId || undefined, title: title.trim(), content: noteContent || ' ', color: 'yellow' });
+      } else if (kind === 'session') {
+        await onCreateSession({ subject_id: subjectId, day_of_week: dayOfWeek, start_time: startTime, end_time: endTime, room: room || undefined });
+      } else if (kind === 'attendance') {
+        await onCreateAttendance({ subject_id: subjectId, date, status: attStatus, session_name: 'Regular Class' });
+      }
+      onClose();
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <Drawer
+      isOpen={kind !== null}
+      onClose={onClose}
+      title={titles[kind]}
+      footer={
+        <>
+          <Button variant="secondary" size="compact" onClick={onClose}>
+            Cancel
+          </Button>
+          <Button type="submit" form="quick-add-form" size="compact" disabled={saving}>
+            {saving ? 'Saving...' : 'Save'}
+          </Button>
+        </>
+      }
+    >
+      <form id="quick-add-form" onSubmit={handleSubmit} className="space-y-4">
+        {kind !== 'attendance' && (
+          <div>
+            <label className="block text-[13px] font-semibold text-[var(--ink-2)] mb-1.5">
+              {kind === 'subject' ? 'Subject name' : 'Title'}
+            </label>
+            <input
+              type="text"
+              required
+              value={title}
+              onChange={(e) => setTitle(e.target.value)}
+              className="w-full px-3.5 text-[14px] app-input"
+            />
+          </div>
+        )}
+
+        {kind === 'subject' && (
+          <div>
+            <label className="block text-[13px] font-semibold text-[var(--ink-2)] mb-1.5">
+              Course code
+            </label>
+            <input
+              type="text"
+              required
+              value={code}
+              onChange={(e) => setCode(e.target.value)}
+              placeholder="e.g. CS501"
+              className="w-full px-3.5 text-[14px] app-input"
+            />
+          </div>
+        )}
+
+        {kind !== 'subject' && (
+          <div>
+            <label className="block text-[13px] font-semibold text-[var(--ink-2)] mb-1.5">
+              Subject
+            </label>
+            <select
+              required={kind !== 'note'}
+              value={subjectId}
+              onChange={(e) => setSubjectId(Number(e.target.value))}
+              className="w-full px-3.5 text-[14px] app-input"
+            >
+              {kind === 'note' && <option value={0}>General</option>}
+              {subjects.map((s) => (
+                <option key={s.id} value={s.id}>
+                  {s.code} — {s.name}
+                </option>
+              ))}
+            </select>
+          </div>
+        )}
+
+        {(kind === 'assignment' || kind === 'exam' || kind === 'attendance') && (
+          <div>
+            <label className="block text-[13px] font-semibold text-[var(--ink-2)] mb-1.5">
+              Date
+            </label>
+            <DatePicker
+              value={date}
+              onChange={setDate}
+              ariaLabel="Date"
+              required
+            />
+          </div>
+        )}
+
+        {kind === 'assignment' && (
+          <div>
+            <label className="block text-[13px] font-semibold text-[var(--ink-2)] mb-1.5">
+              Priority
+            </label>
+            <select
+              value={priority}
+              onChange={(e) => setPriority(e.target.value as Priority)}
+              className="w-full px-3.5 text-[14px] app-input"
+            >
+              <option value="low">Low</option>
+              <option value="medium">Medium</option>
+              <option value="high">High</option>
+              <option value="urgent">Urgent</option>
+            </select>
+          </div>
+        )}
+
+        {kind === 'attendance' && (
+          <div>
+            <label className="block text-[13px] font-semibold text-[var(--ink-2)] mb-1.5">
+              Status
+            </label>
+            <select
+              value={attStatus}
+              onChange={(e) => setAttStatus(e.target.value as AttendanceStatus)}
+              className="w-full px-3.5 text-[14px] app-input"
+            >
+              <option value="present">Present</option>
+              <option value="absent">Absent</option>
+              <option value="cancelled">Cancelled</option>
+            </select>
+          </div>
+        )}
+
+        {kind === 'session' && (
+          <>
+            <div>
+              <label className="block text-[13px] font-semibold text-[var(--ink-2)] mb-1.5">
+                Weekday
+              </label>
+              <select
+                value={dayOfWeek}
+                onChange={(e) => setDayOfWeek(Number(e.target.value))}
+                className="w-full px-3.5 text-[14px] app-input"
+              >
+                {['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'].map((d, idx) => (
+                  <option key={d} value={idx}>
+                    {d}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label className="block text-[13px] font-semibold text-[var(--ink-2)] mb-1.5">
+                  Start
+                </label>
+                <TimePicker
+                  value={startTime}
+                  onChange={setStartTime}
+                  ariaLabel="Start time"
+                />
+              </div>
+              <div>
+                <label className="block text-[13px] font-semibold text-[var(--ink-2)] mb-1.5">
+                  End
+                </label>
+                <TimePicker
+                  value={endTime}
+                  onChange={setEndTime}
+                  ariaLabel="End time"
+                />
+              </div>
+            </div>
+          </>
+        )}
+
+        {(kind === 'exam' || kind === 'session') && (
+          <div>
+            <label className="block text-[13px] font-semibold text-[var(--ink-2)] mb-1.5">
+              Room
+            </label>
+            <input
+              type="text"
+              value={room}
+              onChange={(e) => setRoom(e.target.value)}
+              className="w-full px-3.5 text-[14px] app-input"
+            />
+          </div>
+        )}
+
+        {kind === 'note' && (
+          <div>
+            <label className="block text-[13px] font-semibold text-[var(--ink-2)] mb-1.5">
+              Content
+            </label>
+            <textarea
+              rows={5}
+              value={noteContent}
+              onChange={(e) => setNoteContent(e.target.value)}
+              className="w-full p-3.5 text-[14px] app-input"
+            />
+          </div>
+        )}
+      </form>
+    </Drawer>
+  );
+};

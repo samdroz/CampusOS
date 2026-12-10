@@ -19,6 +19,7 @@ import {
   OnboardingPayload,
 } from '../types';
 import { CampusOSLogo } from './CampusOSLogo';
+import { DatePicker } from './ui';
 import { api } from '../api/client';
 
 interface OnboardingModalProps {
@@ -518,11 +519,10 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
                   <label className="block text-xs font-normal text-txt-secondary mb-1">
                     Semester Start Date (Optional)
                   </label>
-                  <input
-                    type="date"
+                  <DatePicker
                     value={semesterStartDate}
-                    onChange={(e) => setSemesterStartDate(e.target.value)}
-                    className="w-full px-3 py-1.5 rounded-lg border border-border-default bg-input text-txt-primary text-xs focus:outline-none focus:border-accent font-mono"
+                    onChange={setSemesterStartDate}
+                    ariaLabel="Semester start date"
                   />
                 </div>
 
@@ -530,11 +530,10 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
                   <label className="block text-xs font-normal text-txt-secondary mb-1">
                     Semester End Date (Optional)
                   </label>
-                  <input
-                    type="date"
+                  <DatePicker
                     value={semesterEndDate}
-                    onChange={(e) => setSemesterEndDate(e.target.value)}
-                    className="w-full px-3 py-1.5 rounded-lg border border-border-default bg-input text-txt-primary text-xs focus:outline-none focus:border-accent font-mono"
+                    onChange={setSemesterEndDate}
+                    ariaLabel="Semester end date"
                   />
                 </div>
 
@@ -679,11 +678,10 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
                       </option>
                     ))}
                   </select>
-                  <input
-                    type="date"
+                  <DatePicker
                     value={examDate}
-                    onChange={(e) => setExamDate(e.target.value)}
-                    className="px-3 py-1.5 rounded-lg border border-border-default bg-input text-xs text-txt-primary"
+                    onChange={setExamDate}
+                    ariaLabel="Onboarding exam date"
                   />
                 </div>
               </div>
@@ -713,11 +711,10 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
                       </option>
                     ))}
                   </select>
-                  <input
-                    type="date"
+                  <DatePicker
                     value={assignmentDueDate}
-                    onChange={(e) => setAssignmentDueDate(e.target.value)}
-                    className="px-3 py-1.5 rounded-lg border border-border-default bg-input text-xs text-txt-primary"
+                    onChange={setAssignmentDueDate}
+                    ariaLabel="Onboarding assignment due date"
                   />
                 </div>
               </div>

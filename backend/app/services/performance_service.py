@@ -5,6 +5,7 @@ from fastapi import HTTPException, status
 from sqlalchemy.orm import Session
 
 from backend.app.models.models import (
+    AssessmentScheme,
     Assignment,
     Exam,
     InternalAssessment,
@@ -12,6 +13,10 @@ from backend.app.models.models import (
     SemesterAcademicRecord,
     Subject,
     SubjectResult,
+)
+from backend.app.services.assessment_scheme_service import (
+    ensure_legacy_scheme_if_needed,
+    resolve_scheme_for_subject,
 )
 from backend.app.schemas.performance import (
     GpaTargetSimulatorOut,
@@ -86,6 +91,7 @@ def _assessment_to_out(ia: InternalAssessment) -> InternalAssessmentOut:
         subject_name=subj.name if subj else None,
         exam_id=ia.exam_id,
         assignment_id=ia.assignment_id,
+        component_id=ia.component_id,
         title=ia.title,
         category=ia.category,
         assessment_date=ia.assessment_date,
@@ -357,6 +363,7 @@ def create_internal_assessment(
         subject_id=subject.id,
         exam_id=data.exam_id,
         assignment_id=data.assignment_id,
+        component_id=data.component_id,
         title=data.title.strip(),
         category=data.category,
         assessment_date=data.assessment_date,
@@ -423,6 +430,8 @@ def get_semester_internal_breakdowns(
     sem = resolve_semester(db, semester_id, create_if_missing=False)
     if not sem:
         return []
+    ensure_legacy_scheme_if_needed(db, sem.id)
+    schemes = db.query(AssessmentScheme).filter(AssessmentScheme.semester_id == sem.id).all()
     rules, _, _ = resolve_semester_rules(sem)
     subjects = db.query(Subject).filter(Subject.semester_id == sem.id).order_by(Subject.name.asc()).all()
     assessments = db.query(InternalAssessment).filter(InternalAssessment.semester_id == sem.id).all()
@@ -442,15 +451,20 @@ def get_semester_internal_breakdowns(
         if r.subject_id not in official_res_by_subj and r.internal_marks_obtained is not None:
             official_res_by_subj[r.subject_id] = r
 
-    return [
-        compute_subject_internal_breakdown(
-            rules,
-            s,
-            assess_by_subj.get(s.id, []),
-            official_res_by_subj.get(s.id),
+    out = []
+    for s in subjects:
+        src, scheme_obj = resolve_scheme_for_subject(schemes, s)
+        out.append(
+            compute_subject_internal_breakdown(
+                rules,
+                s,
+                assess_by_subj.get(s.id, []),
+                official_res_by_subj.get(s.id),
+                scheme=scheme_obj,
+                scheme_source=src,
+            )
         )
-        for s in subjects
-    ]
+    return out
 
 
 def get_semester_performance_summary(
@@ -471,6 +485,8 @@ def run_internal_external_predictor(
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Subject not found")
     sem = resolve_semester(db, subject.semester_id)
     rules, _, _ = resolve_semester_rules(sem)
+    schemes = db.query(AssessmentScheme).filter(AssessmentScheme.semester_id == sem.id).all()
+    src, scheme_obj = resolve_scheme_for_subject(schemes, subject)
     assessments = (
         db.query(InternalAssessment)
         .filter(InternalAssessment.subject_id == subject.id)
@@ -482,7 +498,15 @@ def run_internal_external_predictor(
         .order_by(SubjectResult.attempt_number.desc(), SubjectResult.id.desc())
         .first()
     )
-    return predict_internal_external_outcome(rules, subject, assessments, req, official_result=latest_res)
+    return predict_internal_external_outcome(
+        rules,
+        subject,
+        assessments,
+        req,
+        official_result=latest_res,
+        scheme=scheme_obj,
+        scheme_source=src,
+    )
 
 
 def run_gpa_target_simulator(

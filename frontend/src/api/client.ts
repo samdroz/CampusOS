@@ -12,6 +12,14 @@ import {
   CalendarEvent,
   UnifiedCalendarFeed,
   Note,
+  AssessmentImpactItem,
+  AssessmentScheme,
+  AssessmentSchemeBundle,
+  PeriodTiming,
+  SemesterSchedule,
+  ScheduleAffectedSession,
+  ScheduleSessionReassignment,
+  SemesterMilestone,
   SettingsMap,
   DashboardOverview,
   SearchResult,
@@ -178,6 +186,28 @@ export const api = {
         method: 'DELETE',
         body: JSON.stringify({ confirm }),
       }),
+    milestones: (semesterId: number, options?: RequestInit) =>
+      request<SemesterMilestone[]>(`/semesters/${semesterId}/milestones`, options),
+    createMilestone: (
+      semesterId: number,
+      data: { title: string; target_date?: string | null; is_completed?: boolean; sort_order?: number }
+    ) =>
+      request<SemesterMilestone>(`/semesters/${semesterId}/milestones`, {
+        method: 'POST',
+        body: JSON.stringify(data),
+      }),
+    updateMilestone: (
+      milestoneId: number,
+      data: { title?: string; target_date?: string | null; is_completed?: boolean; sort_order?: number }
+    ) =>
+      request<SemesterMilestone>(`/semesters/milestones/${milestoneId}`, {
+        method: 'PATCH',
+        body: JSON.stringify(data),
+      }),
+    deleteMilestone: (milestoneId: number) =>
+      request<void>(`/semesters/milestones/${milestoneId}`, {
+        method: 'DELETE',
+      }),
   },
 
   // Academic Regulations & Profile Sharing (Phase 2)
@@ -325,6 +355,67 @@ export const api = {
         `/performance/semesters/${semesterId}/internal-breakdowns`,
         options
       ),
+    assessmentSchemes: (semesterId?: number | null, options?: RequestInit) => {
+      const qs = semesterId != null ? `?semester_id=${semesterId}` : '';
+      return request<AssessmentSchemeBundle>(`/performance/assessment-schemes${qs}`, options);
+    },
+    saveAssessmentScheme: (payload: {
+      semester_id?: number | null;
+      subject_category?: string | null;
+      subject_id?: number | null;
+      calculation_method: string;
+      best_n_count?: number | null;
+      final_max_marks: number;
+      rounding_mode: string;
+      min_passing_marks?: number | null;
+      manual_final_only: boolean;
+      components: AssessmentScheme['components'];
+      archive_removed_with_marks?: boolean;
+      delete_removed_marks?: boolean;
+    }) =>
+      request<AssessmentScheme>('/performance/assessment-schemes', {
+        method: 'PUT',
+        body: JSON.stringify(payload),
+      }),
+    assessmentSchemeImpactCheck: (payload: {
+      semester_id?: number | null;
+      subject_category?: string | null;
+      subject_id?: number | null;
+      calculation_method: string;
+      best_n_count?: number | null;
+      final_max_marks: number;
+      rounding_mode: string;
+      min_passing_marks?: number | null;
+      manual_final_only: boolean;
+      components: AssessmentScheme['components'];
+    }) =>
+      request<{ impacts: AssessmentImpactItem[] }>('/performance/assessment-schemes/impact-check', {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      }),
+    deleteAssessmentScheme: (schemeId: number) =>
+      request<void>(`/performance/assessment-schemes/${schemeId}`, {
+        method: 'DELETE',
+      }),
+    saveAssessmentTemplate: (payload: {
+      template_name: string;
+      calculation_method: string;
+      best_n_count?: number | null;
+      final_max_marks: number;
+      rounding_mode: string;
+      min_passing_marks?: number | null;
+      manual_final_only: boolean;
+      components: AssessmentScheme['components'];
+    }) =>
+      request<AssessmentScheme>('/performance/assessment-schemes/templates', {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      }),
+    copySemesterAssessmentSchemes: (sourceSemesterId: number, targetSemesterId: number) =>
+      request<AssessmentSchemeBundle>('/performance/assessment-schemes/copy-semester', {
+        method: 'POST',
+        body: JSON.stringify({ source_semester_id: sourceSemesterId, target_semester_id: targetSemesterId }),
+      }),
     predictExam: (payload: {
       subject_id: number;
       target_overall_percentage?: number | null;
@@ -408,6 +499,44 @@ export const api = {
     delete: (id: number) =>
       request<void>(`/sessions/${id}`, {
         method: 'DELETE',
+      }),
+    timings: (options?: RequestInit) => request<PeriodTiming[]>('/sessions/timings', options),
+    saveTimings: (timings: PeriodTiming[], semesterId?: number | null, dayOfWeek?: number | null) =>
+      request<PeriodTiming[]>('/sessions/timings', {
+        method: 'PUT',
+        body: JSON.stringify({ timings, semester_id: semesterId ?? undefined, day_of_week: dayOfWeek ?? undefined }),
+      }),
+    schedule: (semesterId?: number | null, options?: RequestInit) => {
+      const qs = semesterId != null ? `?semester_id=${semesterId}` : '';
+      return request<SemesterSchedule>(`/sessions/schedule${qs}`, options);
+    },
+    saveSchedule: (payload: {
+      semester_id?: number | null;
+      day_of_week?: number | null;
+      timings?: PeriodTiming[];
+      clear_override?: boolean;
+      is_non_teaching?: boolean;
+      reassignments?: ScheduleSessionReassignment[];
+    }) =>
+      request<SemesterSchedule>('/sessions/schedule', {
+        method: 'PUT',
+        body: JSON.stringify(payload),
+      }),
+    impactCheck: (payload: {
+      semester_id?: number | null;
+      day_of_week?: number | null;
+      timings: PeriodTiming[];
+      clear_override?: boolean;
+      is_non_teaching?: boolean;
+    }) =>
+      request<{ affected_sessions: ScheduleAffectedSession[] }>('/sessions/schedule/impact-check', {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      }),
+    copySemesterSchedule: (sourceSemesterId: number, targetSemesterId: number) =>
+      request<SemesterSchedule>('/sessions/schedule/copy-semester', {
+        method: 'POST',
+        body: JSON.stringify({ source_semester_id: sourceSemesterId, target_semester_id: targetSemesterId }),
       }),
   },
 
@@ -623,6 +752,20 @@ export const api = {
       request<StudentProfile>('/profile', {
         method: 'PUT',
         body: JSON.stringify(data),
+      }),
+    updateAvatar: (data: {
+      avatar_mode: 'initials' | 'builtin' | 'upload';
+      avatar_id?: string | null;
+      avatar_initials_color?: string;
+      avatar_image_data?: string | null;
+    }) =>
+      request<StudentProfile>('/profile/avatar', {
+        method: 'PUT',
+        body: JSON.stringify(data),
+      }),
+    resetAvatar: () =>
+      request<StudentProfile>('/profile/avatar', {
+        method: 'DELETE',
       }),
     completeOnboarding: (payload: OnboardingPayload) =>
       request<{ status: string; message: string; profile: any }>('/profile/onboarding', {

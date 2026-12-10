@@ -3,22 +3,22 @@
   <h1>CampusOS</h1>
   <p><strong>Your entire academic life. On your device. Under your control.</strong></p>
   <p>
-    A local-first Windows desktop workspace for managing your entire degree—semesters, courses, timetables, attendance, internal marks, GPA/CGPA, and backups—completely offline.
+    A local-first Windows desktop workspace for managing your entire degree—semesters, customisable timetables, attendance, configurable internal assessments, GPA/CGPA, and verified backups—completely offline.
   </p>
 
   <p>
-    <a href="https://github.com/samdroz/CampusOS/releases/tag/v1.1.0"><img src="https://img.shields.io/badge/release-v1.1.0-2563eb?style=flat-square" alt="Release v1.1.0" /></a>
+    <a href="https://github.com/samdroz/CampusOS/releases/tag/v1.2.0"><img src="https://img.shields.io/badge/release-v1.2.0-2F3A8F?style=flat-square" alt="Release v1.2.0" /></a>
     <img src="https://img.shields.io/badge/platform-Windows%2010%20%7C%2011-0f172a?style=flat-square" alt="Windows 10 and 11" />
-    <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-16a34a?style=flat-square" alt="MIT License" /></a>
+    <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-2E7D5B?style=flat-square" alt="MIT License" /></a>
     <a href="https://github.com/samdroz/CampusOS/actions/workflows/release.yml"><img src="https://github.com/samdroz/CampusOS/actions/workflows/release.yml/badge.svg" alt="Build and Release CI" /></a>
   </p>
 
   <p>
-    <a href="https://github.com/samdroz/CampusOS/releases/download/v1.1.0/CampusOS_1.1.0_Setup.exe"><strong>Download CampusOS v1.1.0 for Windows</strong></a>
+    <a href="https://github.com/samdroz/CampusOS/releases/download/v1.2.0/CampusOS_1.2.0_Setup.exe"><strong>Download CampusOS v1.2.0 for Windows</strong></a>
     &nbsp;·&nbsp;
     <a href="RELEASE_NOTES.md">Release Notes</a>
     &nbsp;·&nbsp;
-    <a href="https://github.com/samdroz/CampusOS/releases/download/v1.1.0/CampusOS_1.1.0_Setup.exe.sha256">SHA-256 Checksum</a>
+    <a href="https://github.com/samdroz/CampusOS/releases/download/v1.2.0/CampusOS_1.2.0_Setup.exe.sha256">SHA-256 Checksum</a>
   </p>
   <p><sub>Windows 10 &amp; 11 (64-bit) · Free &amp; Open Source · No Account Required · 100% Offline</sub></p>
 </div>
@@ -26,120 +26,108 @@
 <br />
 
 <p align="center">
-  <img src="docs/screenshots/dashboard-dark.png" alt="CampusOS Dashboard (Dark Theme)" width="100%" />
+  <img src="docs/screenshots/dashboard-light.png" alt="CampusOS v1.2.0 Today Dashboard (Light Theme)" width="100%" />
 </p>
 
 ## Why CampusOS
 
 CampusOS replaces scattered spreadsheets, notes, and single-term trackers with one cohesive desktop application that stays on your computer.
 
-- **Multi-Semester Management:** Organize your entire degree across active, planned, and archived semesters. Browse past terms in read-only mode without altering your active semester, or copy course definitions into new terms.
-- **Configurable Academic Rules:** Use **Basic Mode** for quick manual GPA tracking or **Advanced Mode** to define custom grading scales, rounding rules, fractional credits, repeated-attempt policies, and assessment weights—without institution-specific lock-in.
-- **GPA & CGPA Management:** Track credit-weighted semester GPA, cumulative CGPA, official confirmed results, full examination attempt history, and isolated what-if simulations.
-- **Internal Marks & Exam Predictions:** Record model exams, labs, quizzes, and assignments using flexible calculation strategies, and see what you need in upcoming exams to reach your target score.
-- **Attendance Tracking & Prediction:** Monitor course-by-course attendance against custom thresholds, see how many classes you can safely miss or must attend to recover, and simulate future attendance.
-- **Unified Academic Calendar:** View timetable classes, assignment deadlines, exams, internal assessments, holidays, and personal events in Month, Week, and Agenda layouts.
-- **Academic Risk Alerts:** Spot attendance deficits, overdue deliverables, upcoming exams, and unachievable targets early with clear explanations.
-- **Historical Analytics:** Compare semester GPAs, cumulative CGPA progression, credit completion, and subject attendance with locally rendered charts.
-- **Global Search (`Ctrl+K`):** Jump to any workspace view, run quick actions, or search across the active semester or your entire degree.
-- **Backup & Recovery:** Create verified JSON or SQLite snapshots, configure automatic startup backups with retention rules, and export or import individual semesters.
-- **Personalised Themes & Playful Messages:** Switch between Dark and Light themes with live previews, and enjoy time-aware greetings paired with optional, offline playful messages.
+- **Simplified 5-Category Workspace:** Navigate effortlessly across **Today**, **Classes**, **Work**, **Progress**, and **Setup**, with a responsive desktop sidebar, tablet icon rail, mobile bottom bar, and `Ctrl+K` Command Palette.
+- **Fully Customisable Period Schedules:** Add, remove, rename, reorder, duplicate, or generate periods and breaks with a Quick Schedule Builder, semester-specific schedules, day-specific overrides (e.g., shorter Saturdays), non-teaching days, and protected timetable slot reassignment.
+- **Customisable Internal Assessment System:** Define custom assessment components (e.g., 3 internal exams without assignments, labs with practical + viva, or quizzes with different max marks) at Semester Default, Subject Category, or Individual Subject scope—with Sum, Normalised Average, Weighted Average, Best N, Highest Score, and Manual Final Marks modes.
+- **Multi-Semester Lifecycle & Academic Rules:** Manage active, planned, and archived semesters; configure institution-independent grading scales, fractional credits, repeated-attempt policies, and what-if GPA/CGPA simulations.
+- **Attendance Tracking & Predictor:** Monitor course attendance against custom thresholds, see safe-absence budgets and recovery classes, and run isolated what-if simulations.
+- **Unified Academic Calendar & Record Editing:** View timetable classes, assignments, exams, internal assessments, and custom events with continuous multi-day bars, desktop-friendly `DatePicker`/`TimePicker` controls, custom context menus, and direct source-record editing.
+- **Personalised Profile & Themes:** Warm Paper (Light) and Deep Slate (Dark) themes, System theme sync, built-in profile avatars, custom photo uploads, customisable initials, and a Reduced Motion accessibility setting.
+- **Verified Backups & Portability:** Create SHA-256 verified SQLite and JSON snapshots, automatic startup backups with retention rules, and single-semester export/import.
 
 ## Interface Previews
 
 <table>
   <tr>
     <td width="50%">
-      <img src="docs/screenshots/dashboard-light.png" alt="Dashboard Light Theme" />
-      <p align="center"><sub><strong>Light Theme Dashboard</strong> — Balanced layout &amp; risk overview</sub></p>
+      <img src="docs/screenshots/dashboard-dark.png" alt="Today Dashboard Dark Theme" />
+      <p align="center"><sub><strong>Today Dashboard (Dark)</strong> — Live day strip, attendance buffer &amp; milestones</sub></p>
     </td>
     <td width="50%">
-      <img src="docs/screenshots/analytics-dark.png" alt="Historical Academic Analytics" />
-      <p align="center"><sub><strong>Historical Analytics</strong> — Multi-semester GPA &amp; attendance trends</sub></p>
+      <img src="docs/screenshots/timetable-light.png" alt="Weekly Timetable" />
+      <p align="center"><sub><strong>Timetable</strong> — Customisable periods, breaks &amp; day-specific schedules</sub></p>
     </td>
   </tr>
   <tr>
     <td width="50%">
-      <img src="docs/screenshots/calendar-dark.png" alt="Weekly Academic Calendar" />
-      <p align="center"><sub><strong>Weekly Calendar</strong> — Time-based classes &amp; all-day events</sub></p>
+      <img src="docs/screenshots/progress-marks-light.png" alt="Dynamic Internal Marks Table" />
+      <p align="center"><sub><strong>Progress &amp; Internal Marks</strong> — Dynamic columns &amp; grouped subject tables</sub></p>
     </td>
     <td width="50%">
-      <img src="docs/screenshots/calendar-light.png" alt="Monthly Academic Calendar" />
-      <p align="center"><sub><strong>Monthly Calendar</strong> — Continuous multi-day event bars</sub></p>
+      <img src="docs/screenshots/calendar-light.png" alt="Unified Academic Calendar" />
+      <p align="center"><sub><strong>Unified Calendar</strong> — Multi-day bars, agenda &amp; custom context menus</sub></p>
     </td>
   </tr>
 </table>
 
 <details>
-  <summary><strong>More screenshots</strong> (Performance, Internal Marks, Attendance, Semesters, Academic Rules, Settings)</summary>
+  <summary><strong>More screenshots</strong> (Period Schedule Editor, Assessment Config, Work &amp; Exams, Academic Rules, Profile Customisation, Appearance)</summary>
   <br />
   <table>
     <tr>
       <td width="50%">
-        <img src="docs/screenshots/performance-dark.png" alt="Academic Performance" />
-        <p align="center"><sub><strong>Academic Performance</strong> — Official vs. calculated GPA &amp; attempt history</sub></p>
+        <img src="docs/screenshots/period-schedule-light.png" alt="Period Schedule Editor" />
+        <p align="center"><sub><strong>Period Schedule Editor</strong> — Quick builder, day overrides &amp; auto-alignment</sub></p>
       </td>
       <td width="50%">
-        <img src="docs/screenshots/internal-marks-dark.png" alt="Internal Marks Centre" />
-        <p align="center"><sub><strong>Internal Marks Centre</strong> — Assessments &amp; external exam predictor</sub></p>
+        <img src="docs/screenshots/assessment-config-light.png" alt="Assessment Configuration Editor" />
+        <p align="center"><sub><strong>Assessment Configuration</strong> — Custom components, templates &amp; calculation rules</sub></p>
       </td>
     </tr>
     <tr>
       <td width="50%">
-        <img src="docs/screenshots/attendance-dark.png" alt="Attendance Predictor" />
-        <p align="center"><sub><strong>Attendance Predictor</strong> — Safe-absence margins &amp; recovery targets</sub></p>
+        <img src="docs/screenshots/work-exams-light.png" alt="Work and Examinations" />
+        <p align="center"><sub><strong>Work &amp; Examinations</strong> — Assignments, exam countdowns &amp; syllabus checklists</sub></p>
       </td>
-      <td width="50%">
-        <img src="docs/screenshots/semesters-dark.png" alt="Semester Management" />
-        <p align="center"><sub><strong>Semester Management</strong> — Active &amp; archived degree terms</sub></p>
-      </td>
-    </tr>
-    <tr>
       <td width="50%">
         <img src="docs/screenshots/academic-rules-dark.png" alt="Academic Rules" />
-        <p align="center"><sub><strong>Academic Rules</strong> — Custom grading scales &amp; offline JSON sharing</sub></p>
+        <p align="center"><sub><strong>Academic Rules</strong> — Basic &amp; Advanced grading configurations</sub></p>
+      </td>
+    </tr>
+    <tr>
+      <td width="50%">
+        <img src="docs/screenshots/profile-customisation-dark.png" alt="Profile Customisation" />
+        <p align="center"><sub><strong>Profile Customisation</strong> — Built-in avatars, custom uploads &amp; initials</sub></p>
       </td>
       <td width="50%">
         <img src="docs/screenshots/settings-appearance-dark.png" alt="Settings Appearance" />
-        <p align="center"><sub><strong>Settings Workspace</strong> — Independent sections &amp; theme previews</sub></p>
+        <p align="center"><sub><strong>Settings &amp; Appearance</strong> — Theme previews &amp; motion preferences</sub></p>
       </td>
     </tr>
   </table>
 </details>
 
-## What's New in v1.1.0
+## What's New in v1.2.0
 
-**The Academic Lifecycle Update** transforms CampusOS from a single-semester organizer into a full multi-semester degree workspace. It introduces multi-semester management, the configurable Academic Rules Engine, GPA/CGPA & attempt history, Internal Marks Centre, Attendance Predictor, Unified Calendar, Academic Risk Alerts, Historical Analytics, verified SQLite/JSON backups, and a refreshed UI with the new CampusOS icon and playful dashboard messages.
+**A More Personal Academic Workspace** introduces a complete Warm Paper & Deep Slate visual redesign with simplified 5-category navigation, built-in and customisable profile avatars, desktop-friendly DatePicker/TimePicker controls with custom context menus, **fully customisable semester/day-specific period schedules**, a **fully customisable internal assessment system**, and a token-driven **motion system** with Reduced Motion support.
 
 See [RELEASE_NOTES.md](RELEASE_NOTES.md) and [CHANGELOG.md](CHANGELOG.md) for the complete list of changes.
 
 ## Installation, Upgrade & Privacy
 
-1. **Download:** Grab [`CampusOS_1.1.0_Setup.exe`](https://github.com/samdroz/CampusOS/releases/download/v1.1.0/CampusOS_1.1.0_Setup.exe) and its [`.sha256` checksum](https://github.com/samdroz/CampusOS/releases/download/v1.1.0/CampusOS_1.1.0_Setup.exe.sha256).
-2. **Verify (Recommended):** Because the installer is not commercially EV-code-signed, Windows SmartScreen may ask for confirmation. Verify the downloaded file hash before running:
+1. **Download:** Grab [`CampusOS_1.2.0_Setup.exe`](https://github.com/samdroz/CampusOS/releases/download/v1.2.0/CampusOS_1.2.0_Setup.exe) and its [`.sha256` checksum](https://github.com/samdroz/CampusOS/releases/download/v1.2.0/CampusOS_1.2.0_Setup.exe.sha256).
+2. **Verify (Recommended):** Because the installer is not commercially code-signed, Windows SmartScreen may ask for confirmation. Verify the downloaded file hash before running:
    ```powershell
-   Get-FileHash .\CampusOS_1.1.0_Setup.exe -Algorithm SHA256
+   Get-FileHash .\CampusOS_1.2.0_Setup.exe -Algorithm SHA256
    ```
-3. **Install or Upgrade:** Close any running CampusOS window and run the installer. No Python, Node.js, or external database installation is required. Upgrading from v1.0.1 preserves your existing database, automatically creates a pre-migration backup, and migrates your records into an initial active semester.
-4. **Local Storage & Backups:** All records live on your device in `%APPDATA%\CampusOS\campusos.db`. You can export JSON backups or create verified SQLite snapshots anytime via **Profile menu → Backup & Recovery**.
+3. **Install or Upgrade:** Run the installer. Existing installations from v1.0.1 and v1.1.0 automatically preserve `%APPDATA%\CampusOS\campusos.db`, create a verified pre-migration SQLite backup, and upgrade your schema safely.
+4. **Offline & Private:** No telemetry, no cloud sync, no AI/LLMs, and no accounts. All data stays on your device in `%APPDATA%\CampusOS\campusos.db`.
 
-## Technology Stack & Documentation
+## Documentation
 
-| Component | Stack |
-| :--- | :--- |
-| **Frontend** | React 19, TypeScript, Vite, Tailwind CSS, Lucide Icons |
-| **Backend & Storage** | FastAPI, Python 3.11, Pydantic v2, SQLAlchemy ORM, SQLite |
-| **Desktop Packaging** | Native C# Launcher (`CampusOS.exe`), PyInstaller (`campusos-backend.exe`), NSIS Installer |
-| **Testing** | 91 Pytest backend tests, 59 Vitest frontend tests, 6 Playwright E2E tests |
-
-> **Note:** CampusOS ships on Windows using the native C# launcher (which opens Microsoft Edge in application mode, falling back to your default browser). `frontend/src-tauri/` is an auxiliary experiment and is not the production release target.
-
-- [User Guide](docs/USER_GUIDE.md) — Walkthrough of semesters, rules, marks, attendance, calendar, and backups
-- [Architecture](docs/ARCHITECTURE.md) — Runtime components, migrations, and local-only security model
-- [Development Setup](docs/DEVELOPMENT.md) — Local environment setup and automated test commands
-- [Building & Packaging](docs/BUILDING.md) — Reproducing the Windows installer and CI workflow
-- [Troubleshooting](docs/TROUBLESHOOTING.md) — SmartScreen, port selection, logs, and recovery
+- [User Guide](docs/USER_GUIDE.md) — Daily workflows, GPA/CGPA, attendance, and backups
+- [Architecture](docs/ARCHITECTURE.md) — FastAPI, SQLite, React 19, and native Windows launcher
+- [Development Guide](docs/DEVELOPMENT.md) — Local setup, tests, and linting
+- [Building & Packaging](docs/BUILDING.md) — Reproducible PyInstaller + NSIS build steps
+- [Troubleshooting](docs/TROUBLESHOOTING.md) — Startup, database, and SmartScreen notes
 
 ## License
 
-CampusOS is open-source software licensed under the [MIT License](LICENSE).
+Released under the [MIT License](LICENSE).

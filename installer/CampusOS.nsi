@@ -4,7 +4,7 @@
 # General Definitions
 !define PRODUCT_NAME "CampusOS"
 !ifndef PRODUCT_VERSION
-  !define PRODUCT_VERSION "1.1.0"
+  !define PRODUCT_VERSION "1.2.0"
 !endif
 !define PRODUCT_PUBLISHER "CampusOS Team"
 !define PRODUCT_DIR_REGKEY "Software\Microsoft\Windows\CurrentVersion\App Paths\CampusOS.exe"

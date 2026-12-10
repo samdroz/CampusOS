@@ -152,7 +152,7 @@ ensure_database_migrated(eng, pre_step_hook=hook)
     try:
         res = ensure_database_migrated(eng)
         assert res["action"] == "migrated"
-        assert res["version"] == CURRENT_SCHEMA_VERSION == 5
+        assert res["version"] == CURRENT_SCHEMA_VERSION == 9
         conn = sqlite3.connect(str(db_path))
         tables = {r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type='table'").fetchall()}
         assert "backup_history" in tables

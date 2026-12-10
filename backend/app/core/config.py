@@ -68,7 +68,7 @@ def get_app_version() -> str:
     1. Environment override (CAMPUSOS_VERSION / GITHUB_REF_NAME)
     2. Embedded package version (backend.app.version)
     3. Tauri configuration file (if present in local dev)
-    4. Fallback '1.1.0'
+    4. Fallback '1.2.0'
     """
     raw = os.environ.get("CAMPUSOS_VERSION") or os.environ.get("GITHUB_REF_NAME")
     if raw:
@@ -94,7 +94,7 @@ def get_app_version() -> str:
     except Exception:
         pass
 
-    return "1.1.0"
+    return "1.2.0"
 
 class Settings(BaseSettings):
     PROJECT_NAME: str = "CampusOS"

@@ -138,6 +138,13 @@ class Semester(Base):
         cascade="all, delete-orphan",
         passive_deletes=True,
     )
+    milestones = relationship(
+        "SemesterMilestone",
+        back_populates="semester",
+        order_by="SemesterMilestone.sort_order.asc()",
+        cascade="all, delete-orphan",
+        passive_deletes=True,
+    )
 
     @property
     def official_gpa(self):
@@ -159,6 +166,8 @@ class Subject(Base):
     semester_id = Column(Integer, ForeignKey("semesters.id", ondelete="CASCADE"), nullable=False, index=True)
     name = Column(String(120), nullable=False)
     code = Column(String(30), nullable=False, index=True)
+    short_name = Column(String(24), nullable=True)
+    subject_type = Column(String(20), default="theory", nullable=False)
     description = Column(Text, nullable=True)
     color = Column(String(20), default="#6366F1", nullable=False)
     instructor = Column(String(120), nullable=True)
@@ -274,6 +283,7 @@ class InternalAssessment(Base):
     )
     exam_id = Column(Integer, ForeignKey("exams.id", ondelete="SET NULL"), nullable=True, index=True)
     assignment_id = Column(Integer, ForeignKey("assignments.id", ondelete="SET NULL"), nullable=True, index=True)
+    component_id = Column(Integer, ForeignKey("assessment_components.id", ondelete="SET NULL"), nullable=True, index=True)
     title = Column(String(200), nullable=False)
     category = Column(String(60), default="continuous_assessment", nullable=False)
     assessment_date = Column(String(20), nullable=True)
@@ -335,6 +345,7 @@ class Exam(Base):
     location = Column(String(100), nullable=True)
     weight = Column(Float, nullable=True)                      # e.g. 30.0 for 30%
     notes = Column(Text, nullable=True)
+    topics_json = Column(Text, nullable=True)
     created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
 
     subject = relationship("Subject", back_populates="exams")
@@ -367,6 +378,7 @@ class Note(Base):
     title = Column(String(255), nullable=False)
     content = Column(Text, nullable=False)
     tags = Column(String(255), nullable=True)  # Comma separated
+    color = Column(String(20), nullable=True)  # yellow | blue | green | null
     is_pinned = Column(Boolean, default=False, nullable=False)
     created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
     updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow, nullable=False)
@@ -406,6 +418,12 @@ class StudentProfile(Base):
     # Academic Setup / Preferences
     attendance_target = Column(Float, default=75.0, nullable=False)
     onboarding_completed = Column(Boolean, default=False, nullable=False)
+
+    # Profile picture customisation (v1.2.0)
+    avatar_mode = Column(String(20), default="initials", nullable=False)  # initials | builtin | upload
+    avatar_id = Column(String(80), nullable=True)
+    avatar_initials_color = Column(String(20), default="#2F3A8F", nullable=False)
+    avatar_image_data = Column(Text, nullable=True)
 
     created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
     updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow, nullable=False)
@@ -459,3 +477,95 @@ class BackupHistory(Base):
     status = Column(String(20), nullable=False, default="verified")  # verified | failed | restored
     notes = Column(Text, nullable=True)
     created_at = Column(DateTime, default=datetime.utcnow, nullable=False, index=True)
+
+
+class PeriodTiming(Base):
+    """Configurable daily bell schedule / period timings for Timetable & Today strip."""
+
+    __tablename__ = "period_timings"
+
+    id = Column(Integer, primary_key=True, index=True)
+    semester_id = Column(Integer, ForeignKey("semesters.id", ondelete="CASCADE"), nullable=True, index=True)
+    day_of_week = Column(Integer, nullable=True, index=True)  # NULL = weekly default; 0..6 = day override
+    label = Column(String(60), nullable=False)
+    start_time = Column(String(10), nullable=False)  # HH:MM
+    end_time = Column(String(10), nullable=False)    # HH:MM
+    kind = Column(String(20), default="class", nullable=False)  # class | break
+    sort_order = Column(Integer, default=0, nullable=False)
+
+
+class SemesterScheduleDay(Base):
+    """Per-semester weekday configuration (e.g. non-teaching days)."""
+
+    __tablename__ = "semester_schedule_days"
+    __table_args__ = (
+        UniqueConstraint("semester_id", "day_of_week", name="uq_semester_schedule_day"),
+    )
+
+    id = Column(Integer, primary_key=True, index=True)
+    semester_id = Column(Integer, ForeignKey("semesters.id", ondelete="CASCADE"), nullable=False, index=True)
+    day_of_week = Column(Integer, nullable=False)  # 0..6
+    is_non_teaching = Column(Boolean, default=False, nullable=False)
+
+
+class SemesterMilestone(Base):
+    """Manually configurable semester journey milestones (Internal 1, Model exam, etc.)."""
+
+    __tablename__ = "semester_milestones"
+
+    id = Column(Integer, primary_key=True, index=True)
+    semester_id = Column(Integer, ForeignKey("semesters.id", ondelete="CASCADE"), nullable=False, index=True)
+    title = Column(String(120), nullable=False)
+    target_date = Column(String(20), nullable=True)  # YYYY-MM-DD
+    is_completed = Column(Boolean, default=False, nullable=False)
+    sort_order = Column(Integer, default=0, nullable=False)
+    created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
+
+    semester = relationship("Semester", back_populates="milestones")
+
+
+class AssessmentScheme(Base):
+    """Configurable assessment structure at semester, category, subject, or reusable template scope."""
+
+    __tablename__ = "assessment_schemes"
+
+    id = Column(Integer, primary_key=True, index=True)
+    semester_id = Column(Integer, ForeignKey("semesters.id", ondelete="CASCADE"), nullable=True, index=True)
+    subject_category = Column(String(40), nullable=True, index=True)
+    subject_id = Column(Integer, ForeignKey("subjects.id", ondelete="CASCADE"), nullable=True, index=True)
+    template_name = Column(String(120), nullable=True)
+    calculation_method = Column(String(40), default="sum_applicable", nullable=False)
+    best_n_count = Column(Integer, nullable=True)
+    final_max_marks = Column(Float, default=100.0, nullable=False)
+    rounding_mode = Column(String(20), default="half_up", nullable=False)
+    min_passing_marks = Column(Float, nullable=True)
+    manual_final_only = Column(Boolean, default=False, nullable=False)
+    created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
+    updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow, nullable=False)
+
+    components = relationship(
+        "AssessmentComponent",
+        back_populates="scheme",
+        cascade="all, delete-orphan",
+        order_by="AssessmentComponent.sort_order.asc()",
+    )
+
+
+class AssessmentComponent(Base):
+    """Individual configurable assessment column inside an AssessmentScheme."""
+
+    __tablename__ = "assessment_components"
+
+    id = Column(Integer, primary_key=True, index=True)
+    scheme_id = Column(Integer, ForeignKey("assessment_schemes.id", ondelete="CASCADE"), nullable=False, index=True)
+    name = Column(String(100), nullable=False)
+    component_type = Column(String(40), default="exam", nullable=False)
+    max_marks = Column(Float, default=100.0, nullable=False)
+    weight = Column(Float, nullable=True)
+    is_required = Column(Boolean, default=True, nullable=False)
+    is_included = Column(Boolean, default=True, nullable=False)
+    is_enabled = Column(Boolean, default=True, nullable=False)
+    is_archived = Column(Boolean, default=False, nullable=False)
+    sort_order = Column(Integer, default=0, nullable=False)
+
+    scheme = relationship("AssessmentScheme", back_populates="components")

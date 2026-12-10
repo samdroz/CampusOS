@@ -168,6 +168,9 @@ def aggregate_assessments(
         avg = sum(top_n, Decimal("0")) / to_decimal(n)
         return float(round_decimal(avg, prec))
 
+    if strategy == "highest":
+        return float(round_decimal(max(percentages), prec))
+
     if strategy == "sum_applicable":
         tot_obt = sum((to_decimal(c.obtained) for c in applicable), Decimal("0"))
         tot_max = sum((to_decimal(c.maximum) for c in applicable), Decimal("0"))

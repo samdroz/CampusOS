@@ -12,6 +12,8 @@ from backend.app.core.config import get_app_data_dir
 from backend.app.models.models import (
     AcademicRegulationProfile,
     AcademicRegulationVersion,
+    AssessmentComponent,
+    AssessmentScheme,
     BackupHistory,
     CalendarEvent,
     InternalAssessment,
@@ -48,6 +50,7 @@ def export_all_data(db: Session) -> Dict[str, Any]:
     subjects = db.query(Subject).order_by(Subject.id.asc()).all()
     subject_results = db.query(SubjectResult).order_by(SubjectResult.id.asc()).all()
     internal_assessments = db.query(InternalAssessment).order_by(InternalAssessment.id.asc()).all()
+    assessment_schemes = db.query(AssessmentScheme).order_by(AssessmentScheme.id.asc()).all()
     sessions = db.query(ClassSession).order_by(ClassSession.id.asc()).all()
     assignments = db.query(Assignment).order_by(Assignment.id.asc()).all()
     exams = db.query(Exam).order_by(Exam.id.asc()).all()
@@ -220,6 +223,7 @@ def export_all_data(db: Session) -> Dict[str, Any]:
                 "subject_code": ia.subject.code if ia.subject else None,
                 "exam_id": ia.exam_id,
                 "assignment_id": ia.assignment_id,
+                "component_id": ia.component_id,
                 "title": ia.title,
                 "category": ia.category,
                 "assessment_date": ia.assessment_date,
@@ -232,6 +236,37 @@ def export_all_data(db: Session) -> Dict[str, Any]:
                 "notes": ia.notes,
             }
             for ia in internal_assessments
+        ],
+        "assessment_schemes": [
+            {
+                "id": sch.id,
+                "semester_id": sch.semester_id,
+                "subject_category": sch.subject_category,
+                "subject_id": sch.subject_id,
+                "template_name": sch.template_name,
+                "calculation_method": sch.calculation_method,
+                "best_n_count": sch.best_n_count,
+                "final_max_marks": sch.final_max_marks,
+                "rounding_mode": sch.rounding_mode,
+                "min_passing_marks": sch.min_passing_marks,
+                "manual_final_only": bool(sch.manual_final_only),
+                "components": [
+                    {
+                        "id": c.id,
+                        "name": c.name,
+                        "component_type": c.component_type,
+                        "max_marks": c.max_marks,
+                        "weight": c.weight,
+                        "is_required": bool(c.is_required),
+                        "is_included": bool(c.is_included),
+                        "is_enabled": bool(c.is_enabled),
+                        "is_archived": bool(c.is_archived),
+                        "sort_order": c.sort_order,
+                    }
+                    for c in sorted(sch.components, key=lambda x: (x.sort_order, x.id))
+                ],
+            }
+            for sch in assessment_schemes
         ],
         "attendance": [
             {
@@ -293,6 +328,10 @@ def export_all_data(db: Session) -> Dict[str, Any]:
             "total_semesters": profile.total_semesters,
             "attendance_target": profile.attendance_target,
             "onboarding_completed": profile.onboarding_completed,
+            "avatar_mode": getattr(profile, "avatar_mode", None) or "initials",
+            "avatar_id": getattr(profile, "avatar_id", None),
+            "avatar_initials_color": getattr(profile, "avatar_initials_color", None) or "#2F3A8F",
+            "avatar_image_data": getattr(profile, "avatar_image_data", None),
         } if profile else None,
     }
 
@@ -343,6 +382,8 @@ def import_all_data(
         if wipe_existing:
             db.query(CalendarEvent).delete()
             db.query(InternalAssessment).delete()
+            db.query(AssessmentComponent).delete()
+            db.query(AssessmentScheme).delete()
             db.query(SubjectResult).delete()
             db.query(SemesterAcademicRecord).delete()
             db.query(AttendanceRecord).delete()
@@ -754,6 +795,55 @@ def import_all_data(
                 old_result_id_to_new[int(res_data["id"])] = sr_row.id
             counts["subject_results"] += 1
 
+        # 7c-2. Customisable Assessment Schemes & Components
+        old_comp_id_to_new: Dict[int, int] = {}
+        for sch_data in data.get("assessment_schemes", []) or []:
+            old_sem = sch_data.get("semester_id")
+            old_subj = sch_data.get("subject_id")
+            new_sem = (
+                old_sem_id_to_new.get(int(old_sem))
+                if old_sem is not None and int(old_sem) in old_sem_id_to_new
+                else None
+            )
+            new_subj = (
+                old_subj_id_to_new.get(int(old_subj))
+                if old_subj is not None and int(old_subj) in old_subj_id_to_new
+                else None
+            )
+            if old_sem is not None and new_sem is None:
+                continue
+            sch_row = AssessmentScheme(
+                semester_id=new_sem,
+                subject_category=sch_data.get("subject_category"),
+                subject_id=new_subj,
+                template_name=sch_data.get("template_name"),
+                calculation_method=sch_data.get("calculation_method", "sum_applicable"),
+                best_n_count=sch_data.get("best_n_count"),
+                final_max_marks=float(sch_data.get("final_max_marks", 100.0)),
+                rounding_mode=sch_data.get("rounding_mode", "half_up"),
+                min_passing_marks=sch_data.get("min_passing_marks"),
+                manual_final_only=bool(sch_data.get("manual_final_only", False)),
+            )
+            db.add(sch_row)
+            db.flush()
+            for idx, comp_data in enumerate(sch_data.get("components", []) or []):
+                c_row = AssessmentComponent(
+                    scheme_id=sch_row.id,
+                    name=comp_data["name"],
+                    component_type=comp_data.get("component_type", "exam"),
+                    max_marks=float(comp_data.get("max_marks", 100.0)),
+                    weight=comp_data.get("weight"),
+                    is_required=bool(comp_data.get("is_required", True)),
+                    is_included=bool(comp_data.get("is_included", True)),
+                    is_enabled=bool(comp_data.get("is_enabled", True)),
+                    is_archived=bool(comp_data.get("is_archived", False)),
+                    sort_order=int(comp_data.get("sort_order", idx)),
+                )
+                db.add(c_row)
+                db.flush()
+                if comp_data.get("id") is not None:
+                    old_comp_id_to_new[int(comp_data["id"])] = c_row.id
+
         # 7d. Phase 3: Internal Assessments
         for ia_data in data.get("internal_assessments", []) or []:
             subj_id = _resolve_subject_id_for_import(
@@ -771,12 +861,14 @@ def import_all_data(
                 continue
             old_ex = ia_data.get("exam_id")
             old_as = ia_data.get("assignment_id")
+            old_comp = ia_data.get("component_id")
             db.add(
                 InternalAssessment(
                     semester_id=subj_obj.semester_id,
                     subject_id=subj_id,
                     exam_id=old_exam_id_to_new.get(int(old_ex)) if old_ex is not None and int(old_ex) in old_exam_id_to_new else None,
                     assignment_id=old_assign_id_to_new.get(int(old_as)) if old_as is not None and int(old_as) in old_assign_id_to_new else None,
+                    component_id=old_comp_id_to_new.get(int(old_comp)) if old_comp is not None and int(old_comp) in old_comp_id_to_new else None,
                     title=ia_data["title"],
                     category=ia_data.get("category", "continuous_assessment"),
                     assessment_date=ia_data.get("assessment_date"),
@@ -1575,6 +1667,7 @@ def export_semester_package(db: Session, semester_id: int) -> Dict[str, Any]:
                 "subject_code": ia.subject.code if ia.subject else None,
                 "exam_id": ia.exam_id,
                 "assignment_id": ia.assignment_id,
+                "component_id": ia.component_id,
                 "title": ia.title,
                 "category": ia.category,
                 "assessment_date": ia.assessment_date,

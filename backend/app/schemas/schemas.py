@@ -120,6 +120,8 @@ class SemesterDeleteRequest(BaseModel):
 class SubjectBase(BaseModel):
     name: str = Field(..., min_length=1, max_length=120)
     code: str = Field(..., min_length=1, max_length=30)
+    short_name: Optional[str] = Field(None, max_length=24)
+    subject_type: str = Field(default="theory", pattern=r"^(theory|lab)$")
     description: Optional[str] = None
     color: str = Field(default="#6366F1")
     instructor: Optional[str] = None
@@ -177,6 +179,8 @@ class SubjectUpdate(BaseModel):
     semester_id: Optional[int] = None  # Accepted only to reject cross-semester reassignment explicitly
     name: Optional[str] = Field(None, min_length=1, max_length=120)
     code: Optional[str] = Field(None, min_length=1, max_length=30)
+    short_name: Optional[str] = Field(None, max_length=24)
+    subject_type: Optional[str] = Field(None, pattern=r"^(theory|lab)$")
     description: Optional[str] = None
     color: Optional[str] = None
     instructor: Optional[str] = None
@@ -229,6 +233,8 @@ class SubjectOut(BaseModel):
     semester_id: int
     name: str
     code: str
+    short_name: Optional[str] = None
+    subject_type: str = "theory"
     description: Optional[str] = None
     color: str
     instructor: Optional[str] = None
@@ -347,6 +353,11 @@ class AssignmentOut(AssignmentBase):
 
 
 # ===================== EXAM SCHEMAS =====================
+class ExamTopicItem(BaseModel):
+    text: str = Field(..., min_length=1, max_length=240)
+    done: bool = False
+
+
 class ExamBase(BaseModel):
     subject_id: int
     title: str = Field(..., min_length=1, max_length=200)
@@ -356,6 +367,7 @@ class ExamBase(BaseModel):
     location: Optional[str] = None
     weight: Optional[float] = Field(None, ge=0, le=100)
     notes: Optional[str] = None
+    topics: Optional[List[ExamTopicItem]] = None
 
     @field_validator("exam_date")
     @classmethod
@@ -397,6 +409,7 @@ class ExamUpdate(BaseModel):
     location: Optional[str] = None
     weight: Optional[float] = Field(None, ge=0, le=100)
     notes: Optional[str] = None
+    topics: Optional[List[ExamTopicItem]] = None
 
     @field_validator("exam_date")
     @classmethod
@@ -543,6 +556,7 @@ class NoteBase(BaseModel):
     title: str = Field(..., min_length=1, max_length=255)
     content: str = Field(..., min_length=1)
     tags: Optional[str] = None
+    color: Optional[str] = Field(None, pattern=r"^(yellow|blue|green)$")
     is_pinned: bool = False
 
     @field_validator("title")
@@ -563,6 +577,7 @@ class NoteUpdate(BaseModel):
     title: Optional[str] = Field(None, min_length=1, max_length=255)
     content: Optional[str] = None
     tags: Optional[str] = None
+    color: Optional[str] = Field(None, pattern=r"^(yellow|blue|green)$")
     is_pinned: Optional[bool] = None
 
 
@@ -609,6 +624,11 @@ class StudentProfileBase(BaseModel):
     attendance_target: float = Field(default=75.0, ge=1.0, le=100.0)
     onboarding_completed: bool = False
 
+    avatar_mode: str = Field(default="initials", pattern="^(initials|builtin|upload)$")
+    avatar_id: Optional[str] = Field(None, max_length=80)
+    avatar_initials_color: str = Field(default="#2F3A8F", max_length=20)
+    avatar_image_data: Optional[str] = None
+
 
 class StudentProfileCreate(StudentProfileBase):
     full_name: str = Field(..., min_length=1, max_length=120)
@@ -640,6 +660,11 @@ class StudentProfileUpdate(BaseModel):
 
     attendance_target: Optional[float] = Field(None, ge=1.0, le=100.0)
     onboarding_completed: Optional[bool] = None
+
+    avatar_mode: Optional[str] = Field(None, pattern="^(initials|builtin|upload)$")
+    avatar_id: Optional[str] = Field(None, max_length=80)
+    avatar_initials_color: Optional[str] = Field(None, max_length=20)
+    avatar_image_data: Optional[str] = None
 
     @field_validator("full_name")
     @classmethod
@@ -768,3 +793,101 @@ class SearchResult(BaseModel):
     semester_id: Optional[int] = None
     all_semesters: bool = False
     results: List[SearchItem]
+
+
+class PeriodTimingItem(BaseModel):
+    id: Optional[int] = None
+    semester_id: Optional[int] = None
+    day_of_week: Optional[int] = Field(default=None, ge=0, le=6)
+    label: str = Field(..., min_length=1, max_length=60)
+    start_time: str = Field(..., pattern=r"^([01]\d|2[0-3]):[0-5]\d$")
+    end_time: str = Field(..., pattern=r"^([01]\d|2[0-3]):[0-5]\d$")
+    kind: str = Field(default="class", pattern=r"^(class|break)$")
+    sort_order: int = 0
+
+    model_config = ConfigDict(from_attributes=True)
+
+
+class PeriodTimingsUpdate(BaseModel):
+    semester_id: Optional[int] = None
+    day_of_week: Optional[int] = Field(default=None, ge=0, le=6)
+    timings: List[PeriodTimingItem]
+
+
+class ScheduleSessionReassignment(BaseModel):
+    session_id: int
+    action: str = Field(..., pattern=r"^(reassign|delete)$")
+    new_start_time: Optional[str] = Field(default=None, pattern=r"^([01]\d|2[0-3]):[0-5]\d$")
+    new_end_time: Optional[str] = Field(default=None, pattern=r"^([01]\d|2[0-3]):[0-5]\d$")
+
+
+class SemesterScheduleOut(BaseModel):
+    semester_id: Optional[int] = None
+    default_timings: List[PeriodTimingItem]
+    day_overrides: dict[int, List[PeriodTimingItem]] = Field(default_factory=dict)
+    non_teaching_days: List[int] = Field(default_factory=list)
+    effective_by_day: dict[int, List[PeriodTimingItem]] = Field(default_factory=dict)
+
+
+class SemesterScheduleUpdate(BaseModel):
+    semester_id: Optional[int] = None
+    day_of_week: Optional[int] = Field(default=None, ge=0, le=6)
+    timings: Optional[List[PeriodTimingItem]] = None
+    clear_override: bool = False
+    is_non_teaching: Optional[bool] = None
+    reassignments: List[ScheduleSessionReassignment] = Field(default_factory=list)
+
+
+class ScheduleImpactCheckRequest(BaseModel):
+    semester_id: Optional[int] = None
+    day_of_week: Optional[int] = Field(default=None, ge=0, le=6)
+    timings: List[PeriodTimingItem] = Field(default_factory=list)
+    clear_override: bool = False
+    is_non_teaching: Optional[bool] = None
+
+
+class ScheduleAffectedSessionOut(BaseModel):
+    id: int
+    subject_id: int
+    subject_name: Optional[str] = None
+    subject_code: Optional[str] = None
+    day_of_week: int
+    start_time: str
+    end_time: str
+    room: Optional[str] = None
+    session_type: str
+    reason: str
+
+
+class ScheduleImpactCheckOut(BaseModel):
+    affected_sessions: List[ScheduleAffectedSessionOut]
+
+
+class ScheduleCopySemesterRequest(BaseModel):
+    source_semester_id: int
+    target_semester_id: int
+
+
+class SemesterMilestoneCreate(BaseModel):
+    title: str = Field(..., min_length=1, max_length=120)
+    target_date: Optional[str] = None
+    is_completed: bool = False
+    sort_order: int = 0
+
+
+class SemesterMilestoneUpdate(BaseModel):
+    title: Optional[str] = Field(None, min_length=1, max_length=120)
+    target_date: Optional[str] = None
+    is_completed: Optional[bool] = None
+    sort_order: Optional[int] = None
+
+
+class SemesterMilestoneOut(BaseModel):
+    id: int
+    semester_id: int
+    title: str
+    target_date: Optional[str] = None
+    is_completed: bool
+    sort_order: int
+
+    model_config = ConfigDict(from_attributes=True)

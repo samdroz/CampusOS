@@ -1,4 +1,5 @@
 export type SemesterStatus = 'planned' | 'active' | 'archived';
+export type MotionPreference = 'system' | 'full' | 'reduced';
 
 export interface Semester {
   id: number;
@@ -64,6 +65,8 @@ export interface Subject {
   semester_id: number;
   name: string;
   code: string;
+  short_name?: string | null;
+  subject_type?: 'theory' | 'lab' | string;
   description?: string | null;
   color: string;
   instructor?: string | null;
@@ -90,6 +93,54 @@ export interface ClassSession {
   subject_color?: string | null;
 }
 
+export interface PeriodTiming {
+  id?: number;
+  semester_id?: number | null;
+  day_of_week?: number | null;
+  label: string;
+  start_time: string;
+  end_time: string;
+  kind: 'class' | 'break';
+  sort_order: number;
+}
+
+export interface SemesterSchedule {
+  semester_id?: number | null;
+  default_timings: PeriodTiming[];
+  day_overrides: Record<number, PeriodTiming[]>;
+  non_teaching_days: number[];
+  effective_by_day: Record<number, PeriodTiming[]>;
+}
+
+export interface ScheduleAffectedSession {
+  id: number;
+  subject_id: number;
+  subject_name?: string | null;
+  subject_code?: string | null;
+  day_of_week: number;
+  start_time: string;
+  end_time: string;
+  room?: string | null;
+  session_type: string;
+  reason: string;
+}
+
+export interface ScheduleSessionReassignment {
+  session_id: number;
+  action: 'reassign' | 'delete';
+  new_start_time?: string;
+  new_end_time?: string;
+}
+
+export interface SemesterMilestone {
+  id: number;
+  semester_id: number;
+  title: string;
+  target_date?: string | null;
+  is_completed: boolean;
+  sort_order: number;
+}
+
 export type Priority = 'low' | 'medium' | 'high' | 'urgent';
 export type AssignmentStatus = 'todo' | 'in_progress' | 'completed';
 
@@ -111,6 +162,11 @@ export interface Assignment {
   is_overdue: boolean;
 }
 
+export interface ExamTopicItem {
+  text: string;
+  done: boolean;
+}
+
 export interface Exam {
   id: number;
   subject_id: number;
@@ -122,6 +178,7 @@ export interface Exam {
   location?: string | null;
   weight?: number | null;
   notes?: string | null;
+  topics?: ExamTopicItem[] | null;
   created_at: string;
   subject_name?: string | null;
   subject_code?: string | null;
@@ -145,6 +202,54 @@ export interface AttendanceRecord {
   subject_name?: string | null;
   subject_code?: string | null;
   subject_color?: string | null;
+}
+
+export interface PeriodTiming {
+  id?: number;
+  semester_id?: number | null;
+  day_of_week?: number | null;
+  label: string;
+  start_time: string;
+  end_time: string;
+  kind: 'class' | 'break';
+  sort_order: number;
+}
+
+export interface SemesterSchedule {
+  semester_id?: number | null;
+  default_timings: PeriodTiming[];
+  day_overrides: Record<number, PeriodTiming[]>;
+  non_teaching_days: number[];
+  effective_by_day: Record<number, PeriodTiming[]>;
+}
+
+export interface ScheduleAffectedSession {
+  id: number;
+  subject_id: number;
+  subject_name?: string | null;
+  subject_code?: string | null;
+  day_of_week: number;
+  start_time: string;
+  end_time: string;
+  room?: string | null;
+  session_type: string;
+  reason: string;
+}
+
+export interface ScheduleSessionReassignment {
+  session_id: number;
+  action: 'reassign' | 'delete';
+  new_start_time?: string;
+  new_end_time?: string;
+}
+
+export interface SemesterMilestone {
+  id: number;
+  semester_id: number;
+  title: string;
+  target_date?: string | null;
+  is_completed: boolean;
+  sort_order: number;
 }
 
 export interface SubjectAttendanceStats {
@@ -277,12 +382,61 @@ export interface Note {
   title: string;
   content: string;
   tags?: string | null;
+  color?: 'yellow' | 'blue' | 'green' | null;
   is_pinned: boolean;
   created_at: string;
   updated_at: string;
   subject_name?: string | null;
   subject_code?: string | null;
   subject_color?: string | null;
+}
+
+export interface PeriodTiming {
+  id?: number;
+  semester_id?: number | null;
+  day_of_week?: number | null;
+  label: string;
+  start_time: string;
+  end_time: string;
+  kind: 'class' | 'break';
+  sort_order: number;
+}
+
+export interface SemesterSchedule {
+  semester_id?: number | null;
+  default_timings: PeriodTiming[];
+  day_overrides: Record<number, PeriodTiming[]>;
+  non_teaching_days: number[];
+  effective_by_day: Record<number, PeriodTiming[]>;
+}
+
+export interface ScheduleAffectedSession {
+  id: number;
+  subject_id: number;
+  subject_name?: string | null;
+  subject_code?: string | null;
+  day_of_week: number;
+  start_time: string;
+  end_time: string;
+  room?: string | null;
+  session_type: string;
+  reason: string;
+}
+
+export interface ScheduleSessionReassignment {
+  session_id: number;
+  action: 'reassign' | 'delete';
+  new_start_time?: string;
+  new_end_time?: string;
+}
+
+export interface SemesterMilestone {
+  id: number;
+  semester_id: number;
+  title: string;
+  target_date?: string | null;
+  is_completed: boolean;
+  sort_order: number;
 }
 
 export interface SettingsMap {
@@ -373,6 +527,10 @@ export interface StudentProfile {
 
   attendance_target: number;
   onboarding_completed: boolean;
+  avatar_mode?: 'initials' | 'builtin' | 'upload';
+  avatar_id?: string | null;
+  avatar_initials_color?: string;
+  avatar_image_data?: string | null;
   active_semester_id?: number | null;
   created_at?: string;
   updated_at?: string;
@@ -627,7 +785,9 @@ export type AssessmentStatus =
   | 'graded'
   | 'absent'
   | 'excused'
-  | 'cancelled';
+  | 'cancelled'
+  | 'exempted'
+  | 'not_applicable';
 
 export interface SemesterAcademicRecord {
   id?: number | null;
@@ -683,6 +843,7 @@ export interface InternalAssessment {
   subject_name?: string | null;
   exam_id?: number | null;
   assignment_id?: number | null;
+  component_id?: number | null;
   title: string;
   category: string;
   assessment_date?: string | null;
@@ -717,8 +878,62 @@ export interface SubjectInternalBreakdown {
   calculated_internal_percentage?: number | null;
   official_internal_obtained?: number | null;
   official_internal_max?: number | null;
+  scheme_id?: number | null;
+  scheme_source?: 'subject' | 'category' | 'semester' | 'default' | string;
+  final_max_marks?: number;
+  calculated_internal_score?: number | null;
+  is_manual_final?: boolean;
+  is_provisional?: boolean;
   status_label: 'complete' | 'partial' | 'empty' | 'blocked';
   breakdown_notes: string[];
+}
+
+export interface AssessmentComponentItem {
+  id?: number;
+  name: string;
+  component_type: string;
+  max_marks: number;
+  weight?: number | null;
+  is_required: boolean;
+  is_included: boolean;
+  is_enabled: boolean;
+  is_archived: boolean;
+  sort_order: number;
+}
+
+export interface AssessmentScheme {
+  id?: number | null;
+  semester_id?: number | null;
+  subject_category?: string | null;
+  subject_id?: number | null;
+  template_name?: string | null;
+  calculation_method: string;
+  best_n_count?: number | null;
+  final_max_marks: number;
+  rounding_mode: string;
+  min_passing_marks?: number | null;
+  manual_final_only: boolean;
+  components: AssessmentComponentItem[];
+}
+
+export interface ResolvedSubjectScheme {
+  source: 'subject' | 'category' | 'semester' | 'default';
+  scheme: AssessmentScheme;
+}
+
+export interface AssessmentSchemeBundle {
+  semester_id?: number | null;
+  schemes: AssessmentScheme[];
+  templates: AssessmentScheme[];
+  resolved_by_subject: Record<number, ResolvedSubjectScheme>;
+}
+
+export interface AssessmentImpactItem {
+  component_id: number;
+  component_name: string;
+  reason: string;
+  affected_records_count: number;
+  affected_subject_names: string[];
 }
 
 export interface SemesterPerformanceSummary {

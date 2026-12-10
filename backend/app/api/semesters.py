@@ -1,12 +1,16 @@
 from typing import Dict, Any, List, Optional
-from fastapi import APIRouter, Body, Depends, Request, status
+from fastapi import APIRouter, Body, Depends, HTTPException, Request, status
 from sqlalchemy.orm import Session
 
 from backend.app.core.database import get_db
 from backend.app.core.security import verify_csrf_protection
+from backend.app.models.models import Semester, SemesterMilestone
 from backend.app.schemas.schemas import (
     SemesterCreate,
     SemesterDeleteRequest,
+    SemesterMilestoneCreate,
+    SemesterMilestoneOut,
+    SemesterMilestoneUpdate,
     SemesterOut,
     SemesterUpdate,
 )
@@ -111,3 +115,86 @@ def delete_semester(
         "message": "Semester deleted successfully.",
         "backup_path": backup_path,
     }
+
+
+@router.get("/{semester_id}/milestones", response_model=List[SemesterMilestoneOut])
+def get_semester_milestones(semester_id: int, db: Session = Depends(get_db)):
+    sem = db.query(Semester).filter(Semester.id == semester_id).first()
+    if not sem:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Semester not found")
+    return (
+        db.query(SemesterMilestone)
+        .filter(SemesterMilestone.semester_id == semester_id)
+        .order_by(SemesterMilestone.sort_order.asc(), SemesterMilestone.id.asc())
+        .all()
+    )
+
+
+@router.post("/{semester_id}/milestones", response_model=SemesterMilestoneOut, status_code=status.HTTP_201_CREATED)
+def create_semester_milestone(
+    semester_id: int,
+    data: SemesterMilestoneCreate,
+    request: Request,
+    db: Session = Depends(get_db),
+):
+    verify_csrf_protection(request)
+    sem = db.query(Semester).filter(Semester.id == semester_id).first()
+    if not sem:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Semester not found")
+    semester_service.ensure_semester_writable(sem)
+    row = SemesterMilestone(
+        semester_id=semester_id,
+        title=data.title.strip(),
+        target_date=data.target_date,
+        is_completed=data.is_completed,
+        sort_order=data.sort_order,
+    )
+    db.add(row)
+    db.commit()
+    db.refresh(row)
+    return row
+
+
+@router.patch("/milestones/{milestone_id}", response_model=SemesterMilestoneOut)
+def update_semester_milestone(
+    milestone_id: int,
+    data: SemesterMilestoneUpdate,
+    request: Request,
+    db: Session = Depends(get_db),
+):
+    verify_csrf_protection(request)
+    row = db.query(SemesterMilestone).filter(SemesterMilestone.id == milestone_id).first()
+    if not row:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Milestone not found")
+    sem = db.query(Semester).filter(Semester.id == row.semester_id).first()
+    if sem:
+        semester_service.ensure_semester_writable(sem)
+    if data.title is not None:
+        row.title = data.title.strip()
+    if "target_date" in data.model_fields_set:
+        row.target_date = data.target_date
+    if data.is_completed is not None:
+        row.is_completed = data.is_completed
+    if data.sort_order is not None:
+        row.sort_order = data.sort_order
+    db.commit()
+    db.refresh(row)
+    return row
+
+
+@router.delete("/milestones/{milestone_id}", status_code=status.HTTP_204_NO_CONTENT)
+def delete_semester_milestone(
+    milestone_id: int,
+    request: Request,
+    db: Session = Depends(get_db),
+):
+    verify_csrf_protection(request)
+    row = db.query(SemesterMilestone).filter(SemesterMilestone.id == milestone_id).first()
+    if not row:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Milestone not found")
+    sem = db.query(Semester).filter(Semester.id == row.semester_id).first()
+    if sem:
+        semester_service.ensure_semester_writable(sem)
+    db.delete(row)
+    db.commit()
+    return None
