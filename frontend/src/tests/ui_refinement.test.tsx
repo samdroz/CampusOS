@@ -135,23 +135,23 @@ describe('Persistent Migration Welcome Banner Dismissal', () => {
 });
 
 describe('Sidebar Branding and Navigation', () => {
-  it('removes subtitle v1.1.0 · Academic Suite and renders uppercase group headings', () => {
+  it('renders 5-category navigation and CampusOS brand', () => {
     render(
       <Sidebar
-        currentPage="dashboard"
-        onNavigate={vi.fn()}
+        currentSection="today"
+        onSelectSection={vi.fn()}
         onOpenSettingsSection={vi.fn()}
-        isCollapsed={false}
-        onToggleCollapse={vi.fn()}
         studentName="Sam"
       />
     );
 
     expect(screen.getByText('CampusOS')).toBeTruthy();
     expect(screen.queryByText(/Academic Suite/i)).toBeNull();
-    expect(screen.getByText('Workspace')).toBeTruthy();
-    expect(screen.getByText('Academics')).toBeTruthy();
-    expect(screen.getByText('Management')).toBeTruthy();
+    expect(screen.getAllByText('Today').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('Classes').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('Work').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('Progress').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('Setup').length).toBeGreaterThan(0);
   });
 });
 
@@ -182,7 +182,7 @@ describe('Independent Settings Sections', () => {
     expect(screen.queryByText('Save Profile Changes')).toBeNull();
 
     fireEvent.click(screen.getByRole('tab', { name: /About CampusOS/i }));
-    expect(screen.getByText(/Academic Lifecycle Update/i)).toBeTruthy();
+    expect(screen.getByText(/Design & Experience Update/i)).toBeTruthy();
     expect(screen.getByText(/Offline-First & Local Data Privacy/i)).toBeTruthy();
     expect(screen.queryByText('Dark Theme')).toBeNull();
 
@@ -215,18 +215,16 @@ describe('Dashboard Layout and Empty States', () => {
       <DashboardPage
         data={emptyOverview}
         loading={false}
-        studentName="Sam"
-        onNavigate={vi.fn()}
+        onNavigateTab={vi.fn()}
         onQuickAction={vi.fn()}
         onToggleAssignmentComplete={vi.fn()}
       />
     );
 
-    expect(screen.getByText('Upcoming Deadlines')).toBeTruthy();
-    expect(screen.getByText('Exam Countdown')).toBeTruthy();
-    expect(screen.getByText("Today's Sessions")).toBeTruthy();
-    expect(screen.getByRole('button', { name: /Add Assignment/i })).toBeTruthy();
-    expect(screen.getByRole('button', { name: /Schedule Exam/i })).toBeTruthy();
-    expect(screen.getByRole('button', { name: /Create Note/i })).toBeTruthy();
+    expect(screen.getByText('Due soon')).toBeTruthy();
+    expect(screen.getByText('Attendance buffer')).toBeTruthy();
+    expect(screen.getByText('No classes today')).toBeTruthy();
+    expect(screen.getByRole('button', { name: /Add assignment/i })).toBeTruthy();
+    expect(screen.getByRole('button', { name: /Open timetable/i })).toBeTruthy();
   });
 });

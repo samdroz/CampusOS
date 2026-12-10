@@ -12,19 +12,21 @@ from sqlalchemy.engine import Engine
 
 from backend.app.core.database import Base
 
-CURRENT_SCHEMA_VERSION = 5
+CURRENT_SCHEMA_VERSION = 6
 
 MIGRATION_CHECKSUM_001 = hashlib.sha256(b"001_v1_1_0_academic_lifecycle").hexdigest()
 MIGRATION_CHECKSUM_002 = hashlib.sha256(b"002_v1_1_0_academic_rules").hexdigest()
 MIGRATION_CHECKSUM_003 = hashlib.sha256(b"003_v1_1_0_academic_performance").hexdigest()
 MIGRATION_CHECKSUM_004 = hashlib.sha256(b"004_v1_1_0_calendar_and_attendance").hexdigest()
 MIGRATION_CHECKSUM_005 = hashlib.sha256(b"005_v1_1_0_backup_history").hexdigest()
+MIGRATION_CHECKSUM_006 = hashlib.sha256(b"006_v1_2_0_design_overhaul").hexdigest()
 MIGRATION_CHECKSUMS: Dict[int, str] = {
     1: MIGRATION_CHECKSUM_001,
     2: MIGRATION_CHECKSUM_002,
     3: MIGRATION_CHECKSUM_003,
     4: MIGRATION_CHECKSUM_004,
     5: MIGRATION_CHECKSUM_005,
+    6: MIGRATION_CHECKSUM_006,
 }
 
 
@@ -239,8 +241,9 @@ def _verify_v110_schema_and_integrity(conn: sqlite3.Connection) -> int:
         "attendance_records",
         "calendar_events",
         "backup_history",
+        "period_timings",
+        "semester_milestones",
         "notes",
-        "calendar_events",
         "settings",
         "student_profile",
     }
@@ -259,8 +262,13 @@ def _verify_v110_schema_and_integrity(conn: sqlite3.Connection) -> int:
         raise MigrationError("subjects table is missing Phase 2 academic rule columns")
     if "attendance_target_override" not in subj_cols:
         raise MigrationError("subjects table is missing Phase 4 attendance_target_override column")
-    if "attendance_target_override" not in subj_cols:
-        raise MigrationError("subjects table is missing Phase 4 attendance_target_override column")
+    if "short_name" not in subj_cols or "subject_type" not in subj_cols:
+        raise MigrationError("subjects table is missing v1.2.0 short_name/subject_type columns")
+    exam_cols = _get_columns(conn, "exams")
+    if "topics_json" not in exam_cols:
+        raise MigrationError("exams table is missing v1.2.0 topics_json column")
+    if "color" not in note_cols:
+        raise MigrationError("notes table is missing v1.2.0 color column")
     subj_info = {row[1]: (row[2] or "").upper() for row in conn.execute("PRAGMA table_info(subjects)").fetchall()}
     if subj_info.get("credits") not in ("FLOAT", "REAL", "DOUBLE", "NUMERIC"):
         raise MigrationError(f"subjects.credits expected fractional FLOAT type, got {subj_info.get('credits')}")
@@ -308,6 +316,7 @@ def _record_all_baseline_migrations(conn: sqlite3.Connection) -> None:
         (3, "003_v1_1_0_academic_performance", MIGRATION_CHECKSUM_003),
         (4, "004_v1_1_0_calendar_and_attendance", MIGRATION_CHECKSUM_004),
         (5, "005_v1_1_0_backup_history", MIGRATION_CHECKSUM_005),
+        (6, "006_v1_2_0_design_overhaul", MIGRATION_CHECKSUM_006),
     ):
         conn.execute(
             """
@@ -599,6 +608,109 @@ def _apply_v1_0_to_v1_1_0(
         raise
 
 
+def _apply_006_design_overhaul(
+    conn: sqlite3.Connection,
+    pre_step_hook: Optional[Callable[[str], None]] = None,
+    in_transaction: bool = False,
+    commit: bool = True,
+) -> None:
+    """
+    Executes migration 006 (v1.1.0 -> v1.2.0 Design & Experience Overhaul):
+      - Adds subjects.short_name and subjects.subject_type
+      - Adds exams.topics_json
+      - Adds notes.color
+      - Creates period_timings and semester_milestones tables
+      - Preserves all existing rows and verifies FK integrity
+    """
+    now_iso = datetime.utcnow().strftime("%Y-%m-%d %H:%M:%S.%f")
+
+    if not in_transaction:
+        conn.execute("PRAGMA foreign_keys=OFF")
+        conn.execute("BEGIN IMMEDIATE")
+    else:
+        conn.execute("PRAGMA foreign_keys=OFF")
+
+    try:
+        before_counts = {
+            t: conn.execute(f"SELECT COUNT(*) FROM {t}").fetchone()[0]
+            for t in ("semesters", "subjects", "exams", "notes", "assignments", "attendance_records")
+        }
+
+        subj_cols = _get_columns(conn, "subjects")
+        if "short_name" not in subj_cols:
+            conn.execute("ALTER TABLE subjects ADD COLUMN short_name VARCHAR(24)")
+        if "subject_type" not in subj_cols:
+            conn.execute("ALTER TABLE subjects ADD COLUMN subject_type VARCHAR(20) NOT NULL DEFAULT 'theory'")
+
+        exam_cols = _get_columns(conn, "exams")
+        if "topics_json" not in exam_cols:
+            conn.execute("ALTER TABLE exams ADD COLUMN topics_json TEXT")
+
+        note_cols = _get_columns(conn, "notes")
+        if "color" not in note_cols:
+            conn.execute("ALTER TABLE notes ADD COLUMN color VARCHAR(20)")
+
+        conn.execute(
+            """
+            CREATE TABLE IF NOT EXISTS period_timings (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                label VARCHAR(60) NOT NULL,
+                start_time VARCHAR(10) NOT NULL,
+                end_time VARCHAR(10) NOT NULL,
+                kind VARCHAR(20) NOT NULL DEFAULT 'class',
+                sort_order INTEGER NOT NULL DEFAULT 0
+            )
+            """
+        )
+
+        conn.execute(
+            """
+            CREATE TABLE IF NOT EXISTS semester_milestones (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                semester_id INTEGER NOT NULL REFERENCES semesters(id) ON DELETE CASCADE,
+                title VARCHAR(120) NOT NULL,
+                target_date VARCHAR(20),
+                is_completed BOOLEAN NOT NULL DEFAULT 0,
+                sort_order INTEGER NOT NULL DEFAULT 0,
+                created_at DATETIME NOT NULL
+            )
+            """
+        )
+        conn.execute("CREATE INDEX IF NOT EXISTS ix_semester_milestones_semester_id ON semester_milestones (semester_id)")
+
+        for t, expected_count in before_counts.items():
+            actual_count = conn.execute(f"SELECT COUNT(*) FROM {t}").fetchone()[0]
+            if actual_count != expected_count:
+                raise MigrationError(
+                    f"Row count mismatch on '{t}' during migration 006: expected {expected_count}, got {actual_count}"
+                )
+
+        conn.execute("PRAGMA foreign_keys=ON")
+        fk_errors = conn.execute("PRAGMA foreign_key_check").fetchall()
+        if fk_errors:
+            raise MigrationError(f"Foreign key integrity violations after migration 006: {fk_errors[:5]}")
+
+        if pre_step_hook:
+            pre_step_hook("before_record_version_6")
+
+        conn.execute(
+            """
+            INSERT INTO schema_migrations (version, name, checksum, applied_at)
+            VALUES (6, '006_v1_2_0_design_overhaul', ?, ?)
+            """,
+            (MIGRATION_CHECKSUM_006, now_iso),
+        )
+        if commit:
+            conn.execute("COMMIT")
+            conn.execute("PRAGMA foreign_keys=ON")
+    except Exception:
+        try:
+            conn.execute("ROLLBACK")
+        except sqlite3.Error:
+            pass
+        raise
+
+
 def _apply_002_academic_rules(
     conn: sqlite3.Connection,
     pre_step_hook: Optional[Callable[[str], None]] = None,
@@ -755,6 +867,109 @@ def _apply_002_academic_rules(
             VALUES (2, '002_v1_1_0_academic_rules', ?, ?)
             """,
             (MIGRATION_CHECKSUM_002, now_iso),
+        )
+        if commit:
+            conn.execute("COMMIT")
+            conn.execute("PRAGMA foreign_keys=ON")
+    except Exception:
+        try:
+            conn.execute("ROLLBACK")
+        except sqlite3.Error:
+            pass
+        raise
+
+
+def _apply_006_design_overhaul(
+    conn: sqlite3.Connection,
+    pre_step_hook: Optional[Callable[[str], None]] = None,
+    in_transaction: bool = False,
+    commit: bool = True,
+) -> None:
+    """
+    Executes migration 006 (v1.1.0 -> v1.2.0 Design & Experience Overhaul):
+      - Adds subjects.short_name and subjects.subject_type
+      - Adds exams.topics_json
+      - Adds notes.color
+      - Creates period_timings and semester_milestones tables
+      - Preserves all existing rows and verifies FK integrity
+    """
+    now_iso = datetime.utcnow().strftime("%Y-%m-%d %H:%M:%S.%f")
+
+    if not in_transaction:
+        conn.execute("PRAGMA foreign_keys=OFF")
+        conn.execute("BEGIN IMMEDIATE")
+    else:
+        conn.execute("PRAGMA foreign_keys=OFF")
+
+    try:
+        before_counts = {
+            t: conn.execute(f"SELECT COUNT(*) FROM {t}").fetchone()[0]
+            for t in ("semesters", "subjects", "exams", "notes", "assignments", "attendance_records")
+        }
+
+        subj_cols = _get_columns(conn, "subjects")
+        if "short_name" not in subj_cols:
+            conn.execute("ALTER TABLE subjects ADD COLUMN short_name VARCHAR(24)")
+        if "subject_type" not in subj_cols:
+            conn.execute("ALTER TABLE subjects ADD COLUMN subject_type VARCHAR(20) NOT NULL DEFAULT 'theory'")
+
+        exam_cols = _get_columns(conn, "exams")
+        if "topics_json" not in exam_cols:
+            conn.execute("ALTER TABLE exams ADD COLUMN topics_json TEXT")
+
+        note_cols = _get_columns(conn, "notes")
+        if "color" not in note_cols:
+            conn.execute("ALTER TABLE notes ADD COLUMN color VARCHAR(20)")
+
+        conn.execute(
+            """
+            CREATE TABLE IF NOT EXISTS period_timings (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                label VARCHAR(60) NOT NULL,
+                start_time VARCHAR(10) NOT NULL,
+                end_time VARCHAR(10) NOT NULL,
+                kind VARCHAR(20) NOT NULL DEFAULT 'class',
+                sort_order INTEGER NOT NULL DEFAULT 0
+            )
+            """
+        )
+
+        conn.execute(
+            """
+            CREATE TABLE IF NOT EXISTS semester_milestones (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                semester_id INTEGER NOT NULL REFERENCES semesters(id) ON DELETE CASCADE,
+                title VARCHAR(120) NOT NULL,
+                target_date VARCHAR(20),
+                is_completed BOOLEAN NOT NULL DEFAULT 0,
+                sort_order INTEGER NOT NULL DEFAULT 0,
+                created_at DATETIME NOT NULL
+            )
+            """
+        )
+        conn.execute("CREATE INDEX IF NOT EXISTS ix_semester_milestones_semester_id ON semester_milestones (semester_id)")
+
+        for t, expected_count in before_counts.items():
+            actual_count = conn.execute(f"SELECT COUNT(*) FROM {t}").fetchone()[0]
+            if actual_count != expected_count:
+                raise MigrationError(
+                    f"Row count mismatch on '{t}' during migration 006: expected {expected_count}, got {actual_count}"
+                )
+
+        conn.execute("PRAGMA foreign_keys=ON")
+        fk_errors = conn.execute("PRAGMA foreign_key_check").fetchall()
+        if fk_errors:
+            raise MigrationError(f"Foreign key integrity violations after migration 006: {fk_errors[:5]}")
+
+        if pre_step_hook:
+            pre_step_hook("before_record_version_6")
+
+        conn.execute(
+            """
+            INSERT INTO schema_migrations (version, name, checksum, applied_at)
+            VALUES (6, '006_v1_2_0_design_overhaul', ?, ?)
+            """,
+            (MIGRATION_CHECKSUM_006, now_iso),
         )
         if commit:
             conn.execute("COMMIT")
@@ -1012,6 +1227,109 @@ def _apply_003_academic_performance(
         raise
 
 
+def _apply_006_design_overhaul(
+    conn: sqlite3.Connection,
+    pre_step_hook: Optional[Callable[[str], None]] = None,
+    in_transaction: bool = False,
+    commit: bool = True,
+) -> None:
+    """
+    Executes migration 006 (v1.1.0 -> v1.2.0 Design & Experience Overhaul):
+      - Adds subjects.short_name and subjects.subject_type
+      - Adds exams.topics_json
+      - Adds notes.color
+      - Creates period_timings and semester_milestones tables
+      - Preserves all existing rows and verifies FK integrity
+    """
+    now_iso = datetime.utcnow().strftime("%Y-%m-%d %H:%M:%S.%f")
+
+    if not in_transaction:
+        conn.execute("PRAGMA foreign_keys=OFF")
+        conn.execute("BEGIN IMMEDIATE")
+    else:
+        conn.execute("PRAGMA foreign_keys=OFF")
+
+    try:
+        before_counts = {
+            t: conn.execute(f"SELECT COUNT(*) FROM {t}").fetchone()[0]
+            for t in ("semesters", "subjects", "exams", "notes", "assignments", "attendance_records")
+        }
+
+        subj_cols = _get_columns(conn, "subjects")
+        if "short_name" not in subj_cols:
+            conn.execute("ALTER TABLE subjects ADD COLUMN short_name VARCHAR(24)")
+        if "subject_type" not in subj_cols:
+            conn.execute("ALTER TABLE subjects ADD COLUMN subject_type VARCHAR(20) NOT NULL DEFAULT 'theory'")
+
+        exam_cols = _get_columns(conn, "exams")
+        if "topics_json" not in exam_cols:
+            conn.execute("ALTER TABLE exams ADD COLUMN topics_json TEXT")
+
+        note_cols = _get_columns(conn, "notes")
+        if "color" not in note_cols:
+            conn.execute("ALTER TABLE notes ADD COLUMN color VARCHAR(20)")
+
+        conn.execute(
+            """
+            CREATE TABLE IF NOT EXISTS period_timings (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                label VARCHAR(60) NOT NULL,
+                start_time VARCHAR(10) NOT NULL,
+                end_time VARCHAR(10) NOT NULL,
+                kind VARCHAR(20) NOT NULL DEFAULT 'class',
+                sort_order INTEGER NOT NULL DEFAULT 0
+            )
+            """
+        )
+
+        conn.execute(
+            """
+            CREATE TABLE IF NOT EXISTS semester_milestones (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                semester_id INTEGER NOT NULL REFERENCES semesters(id) ON DELETE CASCADE,
+                title VARCHAR(120) NOT NULL,
+                target_date VARCHAR(20),
+                is_completed BOOLEAN NOT NULL DEFAULT 0,
+                sort_order INTEGER NOT NULL DEFAULT 0,
+                created_at DATETIME NOT NULL
+            )
+            """
+        )
+        conn.execute("CREATE INDEX IF NOT EXISTS ix_semester_milestones_semester_id ON semester_milestones (semester_id)")
+
+        for t, expected_count in before_counts.items():
+            actual_count = conn.execute(f"SELECT COUNT(*) FROM {t}").fetchone()[0]
+            if actual_count != expected_count:
+                raise MigrationError(
+                    f"Row count mismatch on '{t}' during migration 006: expected {expected_count}, got {actual_count}"
+                )
+
+        conn.execute("PRAGMA foreign_keys=ON")
+        fk_errors = conn.execute("PRAGMA foreign_key_check").fetchall()
+        if fk_errors:
+            raise MigrationError(f"Foreign key integrity violations after migration 006: {fk_errors[:5]}")
+
+        if pre_step_hook:
+            pre_step_hook("before_record_version_6")
+
+        conn.execute(
+            """
+            INSERT INTO schema_migrations (version, name, checksum, applied_at)
+            VALUES (6, '006_v1_2_0_design_overhaul', ?, ?)
+            """,
+            (MIGRATION_CHECKSUM_006, now_iso),
+        )
+        if commit:
+            conn.execute("COMMIT")
+            conn.execute("PRAGMA foreign_keys=ON")
+    except Exception:
+        try:
+            conn.execute("ROLLBACK")
+        except sqlite3.Error:
+            pass
+        raise
+
+
 def _apply_004_calendar_and_attendance(
     conn: sqlite3.Connection,
     pre_step_hook: Optional[Callable[[str], None]] = None,
@@ -1118,6 +1436,109 @@ def _apply_004_calendar_and_attendance(
         raise
 
 
+def _apply_006_design_overhaul(
+    conn: sqlite3.Connection,
+    pre_step_hook: Optional[Callable[[str], None]] = None,
+    in_transaction: bool = False,
+    commit: bool = True,
+) -> None:
+    """
+    Executes migration 006 (v1.1.0 -> v1.2.0 Design & Experience Overhaul):
+      - Adds subjects.short_name and subjects.subject_type
+      - Adds exams.topics_json
+      - Adds notes.color
+      - Creates period_timings and semester_milestones tables
+      - Preserves all existing rows and verifies FK integrity
+    """
+    now_iso = datetime.utcnow().strftime("%Y-%m-%d %H:%M:%S.%f")
+
+    if not in_transaction:
+        conn.execute("PRAGMA foreign_keys=OFF")
+        conn.execute("BEGIN IMMEDIATE")
+    else:
+        conn.execute("PRAGMA foreign_keys=OFF")
+
+    try:
+        before_counts = {
+            t: conn.execute(f"SELECT COUNT(*) FROM {t}").fetchone()[0]
+            for t in ("semesters", "subjects", "exams", "notes", "assignments", "attendance_records")
+        }
+
+        subj_cols = _get_columns(conn, "subjects")
+        if "short_name" not in subj_cols:
+            conn.execute("ALTER TABLE subjects ADD COLUMN short_name VARCHAR(24)")
+        if "subject_type" not in subj_cols:
+            conn.execute("ALTER TABLE subjects ADD COLUMN subject_type VARCHAR(20) NOT NULL DEFAULT 'theory'")
+
+        exam_cols = _get_columns(conn, "exams")
+        if "topics_json" not in exam_cols:
+            conn.execute("ALTER TABLE exams ADD COLUMN topics_json TEXT")
+
+        note_cols = _get_columns(conn, "notes")
+        if "color" not in note_cols:
+            conn.execute("ALTER TABLE notes ADD COLUMN color VARCHAR(20)")
+
+        conn.execute(
+            """
+            CREATE TABLE IF NOT EXISTS period_timings (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                label VARCHAR(60) NOT NULL,
+                start_time VARCHAR(10) NOT NULL,
+                end_time VARCHAR(10) NOT NULL,
+                kind VARCHAR(20) NOT NULL DEFAULT 'class',
+                sort_order INTEGER NOT NULL DEFAULT 0
+            )
+            """
+        )
+
+        conn.execute(
+            """
+            CREATE TABLE IF NOT EXISTS semester_milestones (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                semester_id INTEGER NOT NULL REFERENCES semesters(id) ON DELETE CASCADE,
+                title VARCHAR(120) NOT NULL,
+                target_date VARCHAR(20),
+                is_completed BOOLEAN NOT NULL DEFAULT 0,
+                sort_order INTEGER NOT NULL DEFAULT 0,
+                created_at DATETIME NOT NULL
+            )
+            """
+        )
+        conn.execute("CREATE INDEX IF NOT EXISTS ix_semester_milestones_semester_id ON semester_milestones (semester_id)")
+
+        for t, expected_count in before_counts.items():
+            actual_count = conn.execute(f"SELECT COUNT(*) FROM {t}").fetchone()[0]
+            if actual_count != expected_count:
+                raise MigrationError(
+                    f"Row count mismatch on '{t}' during migration 006: expected {expected_count}, got {actual_count}"
+                )
+
+        conn.execute("PRAGMA foreign_keys=ON")
+        fk_errors = conn.execute("PRAGMA foreign_key_check").fetchall()
+        if fk_errors:
+            raise MigrationError(f"Foreign key integrity violations after migration 006: {fk_errors[:5]}")
+
+        if pre_step_hook:
+            pre_step_hook("before_record_version_6")
+
+        conn.execute(
+            """
+            INSERT INTO schema_migrations (version, name, checksum, applied_at)
+            VALUES (6, '006_v1_2_0_design_overhaul', ?, ?)
+            """,
+            (MIGRATION_CHECKSUM_006, now_iso),
+        )
+        if commit:
+            conn.execute("COMMIT")
+            conn.execute("PRAGMA foreign_keys=ON")
+    except Exception:
+        try:
+            conn.execute("ROLLBACK")
+        except sqlite3.Error:
+            pass
+        raise
+
+
 def _apply_005_backup_history(
     conn: sqlite3.Connection,
     pre_step_hook: Optional[Callable[[str], None]] = None,
@@ -1201,6 +1622,109 @@ def _apply_005_backup_history(
             VALUES (5, '005_v1_1_0_backup_history', ?, ?)
             """,
             (MIGRATION_CHECKSUM_005, now_iso),
+        )
+        if commit:
+            conn.execute("COMMIT")
+            conn.execute("PRAGMA foreign_keys=ON")
+    except Exception:
+        try:
+            conn.execute("ROLLBACK")
+        except sqlite3.Error:
+            pass
+        raise
+
+
+def _apply_006_design_overhaul(
+    conn: sqlite3.Connection,
+    pre_step_hook: Optional[Callable[[str], None]] = None,
+    in_transaction: bool = False,
+    commit: bool = True,
+) -> None:
+    """
+    Executes migration 006 (v1.1.0 -> v1.2.0 Design & Experience Overhaul):
+      - Adds subjects.short_name and subjects.subject_type
+      - Adds exams.topics_json
+      - Adds notes.color
+      - Creates period_timings and semester_milestones tables
+      - Preserves all existing rows and verifies FK integrity
+    """
+    now_iso = datetime.utcnow().strftime("%Y-%m-%d %H:%M:%S.%f")
+
+    if not in_transaction:
+        conn.execute("PRAGMA foreign_keys=OFF")
+        conn.execute("BEGIN IMMEDIATE")
+    else:
+        conn.execute("PRAGMA foreign_keys=OFF")
+
+    try:
+        before_counts = {
+            t: conn.execute(f"SELECT COUNT(*) FROM {t}").fetchone()[0]
+            for t in ("semesters", "subjects", "exams", "notes", "assignments", "attendance_records")
+        }
+
+        subj_cols = _get_columns(conn, "subjects")
+        if "short_name" not in subj_cols:
+            conn.execute("ALTER TABLE subjects ADD COLUMN short_name VARCHAR(24)")
+        if "subject_type" not in subj_cols:
+            conn.execute("ALTER TABLE subjects ADD COLUMN subject_type VARCHAR(20) NOT NULL DEFAULT 'theory'")
+
+        exam_cols = _get_columns(conn, "exams")
+        if "topics_json" not in exam_cols:
+            conn.execute("ALTER TABLE exams ADD COLUMN topics_json TEXT")
+
+        note_cols = _get_columns(conn, "notes")
+        if "color" not in note_cols:
+            conn.execute("ALTER TABLE notes ADD COLUMN color VARCHAR(20)")
+
+        conn.execute(
+            """
+            CREATE TABLE IF NOT EXISTS period_timings (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                label VARCHAR(60) NOT NULL,
+                start_time VARCHAR(10) NOT NULL,
+                end_time VARCHAR(10) NOT NULL,
+                kind VARCHAR(20) NOT NULL DEFAULT 'class',
+                sort_order INTEGER NOT NULL DEFAULT 0
+            )
+            """
+        )
+
+        conn.execute(
+            """
+            CREATE TABLE IF NOT EXISTS semester_milestones (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                semester_id INTEGER NOT NULL REFERENCES semesters(id) ON DELETE CASCADE,
+                title VARCHAR(120) NOT NULL,
+                target_date VARCHAR(20),
+                is_completed BOOLEAN NOT NULL DEFAULT 0,
+                sort_order INTEGER NOT NULL DEFAULT 0,
+                created_at DATETIME NOT NULL
+            )
+            """
+        )
+        conn.execute("CREATE INDEX IF NOT EXISTS ix_semester_milestones_semester_id ON semester_milestones (semester_id)")
+
+        for t, expected_count in before_counts.items():
+            actual_count = conn.execute(f"SELECT COUNT(*) FROM {t}").fetchone()[0]
+            if actual_count != expected_count:
+                raise MigrationError(
+                    f"Row count mismatch on '{t}' during migration 006: expected {expected_count}, got {actual_count}"
+                )
+
+        conn.execute("PRAGMA foreign_keys=ON")
+        fk_errors = conn.execute("PRAGMA foreign_key_check").fetchall()
+        if fk_errors:
+            raise MigrationError(f"Foreign key integrity violations after migration 006: {fk_errors[:5]}")
+
+        if pre_step_hook:
+            pre_step_hook("before_record_version_6")
+
+        conn.execute(
+            """
+            INSERT INTO schema_migrations (version, name, checksum, applied_at)
+            VALUES (6, '006_v1_2_0_design_overhaul', ?, ?)
+            """,
+            (MIGRATION_CHECKSUM_006, now_iso),
         )
         if commit:
             conn.execute("COMMIT")
@@ -1423,6 +1947,13 @@ def ensure_database_migrated(
                 )
             if current_version < 5:
                 _apply_005_backup_history(
+                    mig_conn,
+                    pre_step_hook=pre_step_hook,
+                    in_transaction=True,
+                    commit=False,
+                )
+            if current_version < 6:
+                _apply_006_design_overhaul(
                     mig_conn,
                     pre_step_hook=pre_step_hook,
                     in_transaction=True,

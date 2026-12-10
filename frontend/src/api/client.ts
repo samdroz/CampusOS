@@ -12,6 +12,8 @@ import {
   CalendarEvent,
   UnifiedCalendarFeed,
   Note,
+  PeriodTiming,
+  SemesterMilestone,
   SettingsMap,
   DashboardOverview,
   SearchResult,
@@ -177,6 +179,28 @@ export const api = {
       request<{ status: string; message: string; backup_path?: string | null }>(`/semesters/${id}`, {
         method: 'DELETE',
         body: JSON.stringify({ confirm }),
+      }),
+    milestones: (semesterId: number, options?: RequestInit) =>
+      request<SemesterMilestone[]>(`/semesters/${semesterId}/milestones`, options),
+    createMilestone: (
+      semesterId: number,
+      data: { title: string; target_date?: string | null; is_completed?: boolean; sort_order?: number }
+    ) =>
+      request<SemesterMilestone>(`/semesters/${semesterId}/milestones`, {
+        method: 'POST',
+        body: JSON.stringify(data),
+      }),
+    updateMilestone: (
+      milestoneId: number,
+      data: { title?: string; target_date?: string | null; is_completed?: boolean; sort_order?: number }
+    ) =>
+      request<SemesterMilestone>(`/semesters/milestones/${milestoneId}`, {
+        method: 'PATCH',
+        body: JSON.stringify(data),
+      }),
+    deleteMilestone: (milestoneId: number) =>
+      request<void>(`/semesters/milestones/${milestoneId}`, {
+        method: 'DELETE',
       }),
   },
 
@@ -408,6 +432,12 @@ export const api = {
     delete: (id: number) =>
       request<void>(`/sessions/${id}`, {
         method: 'DELETE',
+      }),
+    timings: (options?: RequestInit) => request<PeriodTiming[]>('/sessions/timings', options),
+    saveTimings: (timings: PeriodTiming[]) =>
+      request<PeriodTiming[]>('/sessions/timings', {
+        method: 'PUT',
+        body: JSON.stringify({ timings }),
       }),
   },
 

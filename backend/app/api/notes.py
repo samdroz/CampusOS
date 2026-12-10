@@ -19,6 +19,7 @@ def note_to_out(n: Note) -> NoteOut:
         title=n.title,
         content=n.content,
         tags=n.tags,
+        color=getattr(n, "color", None),
         is_pinned=n.is_pinned,
         created_at=n.created_at,
         updated_at=n.updated_at,
@@ -85,6 +86,7 @@ def create_note(data: NoteCreate, db: Session = Depends(get_db)):
         title=data.title.strip(),
         content=data.content,
         tags=data.tags,
+        color=data.color,
         is_pinned=data.is_pinned,
     )
     db.add(note)
@@ -139,6 +141,8 @@ def update_note(note_id: int, data: NoteUpdate, db: Session = Depends(get_db)):
         note.content = data.content
     if data.tags is not None:
         note.tags = data.tags
+    if "color" in data.model_fields_set:
+        note.color = data.color
     if data.is_pinned is not None:
         note.is_pinned = data.is_pinned
 

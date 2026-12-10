@@ -1,10 +1,15 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
+import '@fontsource/space-grotesk/500.css';
+import '@fontsource/space-grotesk/700.css';
+import '@fontsource/inter/400.css';
+import '@fontsource/inter/500.css';
+import '@fontsource/inter/600.css';
 import './index.css';
 import App from './App';
 import { api, setApiBaseUrl } from './api/client';
 
-export const FRONTEND_BUILD_ID = '2026.10.19-BUILD-V4-ONBOARDING-FIX';
+export const FRONTEND_BUILD_ID = 'v1.2.0';
 
 if (typeof window !== 'undefined') {
   (window as any).__CAMPUSOS_BUILD_ID__ = FRONTEND_BUILD_ID;

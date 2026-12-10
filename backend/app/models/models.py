@@ -138,6 +138,13 @@ class Semester(Base):
         cascade="all, delete-orphan",
         passive_deletes=True,
     )
+    milestones = relationship(
+        "SemesterMilestone",
+        back_populates="semester",
+        order_by="SemesterMilestone.sort_order.asc()",
+        cascade="all, delete-orphan",
+        passive_deletes=True,
+    )
 
     @property
     def official_gpa(self):
@@ -159,6 +166,8 @@ class Subject(Base):
     semester_id = Column(Integer, ForeignKey("semesters.id", ondelete="CASCADE"), nullable=False, index=True)
     name = Column(String(120), nullable=False)
     code = Column(String(30), nullable=False, index=True)
+    short_name = Column(String(24), nullable=True)
+    subject_type = Column(String(20), default="theory", nullable=False)
     description = Column(Text, nullable=True)
     color = Column(String(20), default="#6366F1", nullable=False)
     instructor = Column(String(120), nullable=True)
@@ -335,6 +344,7 @@ class Exam(Base):
     location = Column(String(100), nullable=True)
     weight = Column(Float, nullable=True)                      # e.g. 30.0 for 30%
     notes = Column(Text, nullable=True)
+    topics_json = Column(Text, nullable=True)
     created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
 
     subject = relationship("Subject", back_populates="exams")
@@ -367,6 +377,7 @@ class Note(Base):
     title = Column(String(255), nullable=False)
     content = Column(Text, nullable=False)
     tags = Column(String(255), nullable=True)  # Comma separated
+    color = Column(String(20), nullable=True)  # yellow | blue | green | null
     is_pinned = Column(Boolean, default=False, nullable=False)
     created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
     updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow, nullable=False)
@@ -459,3 +470,32 @@ class BackupHistory(Base):
     status = Column(String(20), nullable=False, default="verified")  # verified | failed | restored
     notes = Column(Text, nullable=True)
     created_at = Column(DateTime, default=datetime.utcnow, nullable=False, index=True)
+
+
+class PeriodTiming(Base):
+    """Configurable daily bell schedule / period timings for Timetable & Today strip."""
+
+    __tablename__ = "period_timings"
+
+    id = Column(Integer, primary_key=True, index=True)
+    label = Column(String(60), nullable=False)
+    start_time = Column(String(10), nullable=False)  # HH:MM
+    end_time = Column(String(10), nullable=False)    # HH:MM
+    kind = Column(String(20), default="class", nullable=False)  # class | break
+    sort_order = Column(Integer, default=0, nullable=False)
+
+
+class SemesterMilestone(Base):
+    """Manually configurable semester journey milestones (Internal 1, Model exam, etc.)."""
+
+    __tablename__ = "semester_milestones"
+
+    id = Column(Integer, primary_key=True, index=True)
+    semester_id = Column(Integer, ForeignKey("semesters.id", ondelete="CASCADE"), nullable=False, index=True)
+    title = Column(String(120), nullable=False)
+    target_date = Column(String(20), nullable=True)  # YYYY-MM-DD
+    is_completed = Column(Boolean, default=False, nullable=False)
+    sort_order = Column(Integer, default=0, nullable=False)
+    created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
+
+    semester = relationship("Semester", back_populates="milestones")

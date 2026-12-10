@@ -62,21 +62,21 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
     requiresWrite?: boolean;
     onTrigger?: () => void;
   }> = [
-    { id: 'nav-dashboard', title: 'Dashboard', page: 'dashboard', icon: GraduationCap },
-    { id: 'nav-calendar', title: 'Unified Academic Calendar', subtitle: 'Month, Week & Agenda views', page: 'calendar', icon: CalendarDays },
-    { id: 'nav-semesters', title: 'Manage Semesters & Archive', page: 'semesters', icon: Layers },
+    { id: 'nav-dashboard', title: 'Today', subtitle: 'Your day at a glance', page: 'dashboard', icon: GraduationCap },
+    { id: 'nav-timetable', title: 'Classes · Timetable', subtitle: 'Weekly class schedule & period timings', page: 'timetable', icon: Calendar },
+    { id: 'nav-calendar', title: 'Classes · Calendar', subtitle: 'Month & day academic calendar', page: 'calendar', icon: CalendarDays },
+    { id: 'nav-subjects', title: 'Classes · Subjects', subtitle: 'Course list, credits & syllabus', page: 'subjects', icon: BookOpen },
+    { id: 'nav-assignments', title: 'Work · Assignments', subtitle: 'Overdue, this week & completed', page: 'assignments', icon: CheckSquare },
+    { id: 'nav-exams', title: 'Work · Exams', subtitle: 'Countdown & topic checklist', page: 'exams', icon: Clock },
+    { id: 'nav-notes', title: 'Work · Notes', subtitle: 'Pinned & semester notes', page: 'notes', icon: FileText },
+    { id: 'nav-attendance', title: 'Progress · Attendance', subtitle: 'Safe-to-miss buffer & what-if', page: 'attendance', icon: UserCheck },
+    { id: 'nav-internal-marks', title: 'Progress · Marks', subtitle: 'Internal marks table & breakdown', page: 'internal-marks', icon: ClipboardList },
+    { id: 'nav-performance', title: 'Progress · Trends (GPA/CGPA)', subtitle: 'Academic trends & insights', page: 'performance', icon: Award },
+    { id: 'nav-analytics', title: 'Progress · Trends', subtitle: 'Semester comparison & degree progress', page: 'analytics', icon: TrendingUp },
+    { id: 'nav-semesters', title: 'Setup · Semesters', subtitle: 'Manage terms & archive', page: 'semesters', icon: Layers },
     { id: 'act-new-sem', title: 'Create New Semester', subtitle: 'Start or plan another term', page: 'semesters', icon: Plus },
-    { id: 'nav-subjects', title: 'Subjects & Courses', page: 'subjects', icon: BookOpen },
-    { id: 'nav-timetable', title: 'Weekly Timetable', page: 'timetable', icon: Calendar },
-    { id: 'nav-assignments', title: 'Assignments & Deliverables', page: 'assignments', icon: CheckSquare },
-    { id: 'nav-exams', title: 'Examinations Schedule', page: 'exams', icon: Clock },
-    { id: 'nav-internal-marks', title: 'Internal Marks Centre & Predictor', page: 'internal-marks', icon: ClipboardList },
-    { id: 'nav-performance', title: 'Academic Performance & GPA Simulator', page: 'performance', icon: Award },
-    { id: 'nav-analytics', title: 'Historical Academic Analytics & Trends', page: 'analytics', icon: TrendingUp },
-    { id: 'nav-attendance', title: 'Attendance & What-If Simulator', page: 'attendance', icon: UserCheck },
-    { id: 'nav-notes', title: 'Lecture Notes', page: 'notes', icon: FileText },
-    { id: 'nav-regulations', title: 'Academic Rules & Profile Sharing', page: 'regulations', icon: Scale },
-    { id: 'nav-settings', title: 'Settings & Appearance', page: 'settings', icon: Settings },
+    { id: 'nav-regulations', title: 'Setup · Rules', subtitle: 'Basic or Advanced grading rules', page: 'regulations', icon: Scale },
+    { id: 'nav-settings', title: 'Settings & Backup', subtitle: 'Profile, Appearance, Preferences & Backup', page: 'settings', icon: Settings },
     ...(onExportBackup
       ? [
           {

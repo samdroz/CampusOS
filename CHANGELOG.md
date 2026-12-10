@@ -2,6 +2,21 @@
 
 All notable changes to **CampusOS** are documented in this file.
 
+## [1.2.0] — Design & Experience Update (2026-12-10)
+
+### Added
+- **5-Category Navigation Architecture:** Consolidated 15 sidebar items into 5 clear sections (`Today`, `Classes`, `Work`, `Progress`, `Setup`), with responsive desktop sidebar (`232px`), tablet icon rail (`72px`), mobile bottom tab bar (`<900px`), and bottom-left user profile menu.
+- **Warm Paper & Deep Slate Design System:** Full light (`#F6F1E7`, `#FFFFFF`, `#2F3A8F`, `#E8A33D`) and dark (`#14151C`, `#1D1F2A`, `#8E9BFF`, `#F2B552`) CSS token system with Light as the fresh-install default and Light / Dark / System theme support.
+- **Locally Bundled Typography:** Bundled `@fontsource/space-grotesk` (headings & numerals) and `@fontsource/inter` (body & UI) locally for 100% offline rendering.
+- **Today Workspace:** Conditional academic risk banner, `Next up` hero card with live day-strip period slots and inline Present/Absent attendance marking, Attendance Buffer meter, Due Soon checklist, Semester Journey milestones (`SemesterMilestone`), and Notice Board.
+- **Workspaces & Drawers:** Unified `Classes` (`Timetable` with configurable `PeriodTiming`, `Calendar`, `Subjects` + `SubjectDetail`), `Work` (`Assignments` grouped by urgency, `Exams` + `ExamDetail` topic checklist, `Notes` masonry notice board with autosave), `Progress` (`Attendance` + what-if, `Marks` inline table, `Trends` GPA/CGPA + Insights), `Setup` (`Semesters`, `Rules`, `Appearance`), and global `+ Add` `QuickAddDrawer`.
+- **Schema Migration 006:** Added `Subject.short_name`, `Subject.subject_type`, `Exam.topics_json`, `Note.color`, `PeriodTiming`, and `SemesterMilestone` (`schema_version = 6`).
+
+### Changed
+- Replaced overlapping page cross-fade transitions with clean single-page enter transitions (`PageTransition`) to eliminate ghosting.
+- Updated `Toast` notifications to bottom-center positioning with Undo action support and mobile bottom-bar clearance.
+- Updated `CommandPalette` (`Ctrl+K`) and `SettingsPage` (`v1.2.0`, `Schema v6`, `ThemeMiniPreview`) to match the v1.2.0 design system.
+
 ## [1.1.0] — The Academic Lifecycle Update (2026-12-09)
 
 ### Added

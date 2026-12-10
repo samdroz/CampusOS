@@ -1,55 +1,26 @@
 import React, { useState, useRef, useEffect } from 'react';
 import {
-  Menu,
   Search,
   Plus,
   Bell,
-  Sun,
-  Moon,
   CheckSquare,
   Clock,
   UserCheck,
   FileText,
   Calendar,
-  BookOpen,
   ChevronDown,
   Lock,
-  Layers,
   Check,
-  LayoutDashboard,
-  CalendarDays,
-  Scale,
-  Award,
-  ClipboardList,
-  TrendingUp,
-  Settings,
 } from 'lucide-react';
 import { Assignment, Exam, Semester, SubjectAttendanceStats } from '../types';
 
-const PAGE_ICONS: Record<string, React.ComponentType<{ className?: string }>> = {
-  dashboard: LayoutDashboard,
-  calendar: CalendarDays,
-  subjects: BookOpen,
-  timetable: Calendar,
-  assignments: CheckSquare,
-  exams: Clock,
-  'internal-marks': ClipboardList,
-  performance: Award,
-  analytics: TrendingUp,
-  attendance: UserCheck,
-  notes: FileText,
-  semesters: Layers,
-  regulations: Scale,
-  settings: Settings,
-};
+export type QuickAddKind = 'assignment' | 'attendance' | 'note' | 'exam' | 'session' | 'subject';
 
 interface HeaderProps {
+  eyebrow: string;
   pageTitle: string;
-  currentTheme: 'dark' | 'light';
-  onToggleTheme: (theme: 'dark' | 'light') => void;
   onOpenCommandPalette: () => void;
-  onOpenMobileMenu: () => void;
-  onQuickAction: (actionType: 'assignment' | 'note' | 'attendance' | 'subject' | 'session' | 'exam') => void;
+  onQuickAction: (actionType: QuickAddKind) => void;
   overdueAssignments?: Assignment[];
   upcomingExams?: Exam[];
   attendanceWarnings?: SubjectAttendanceStats[];
@@ -58,14 +29,13 @@ interface HeaderProps {
   onSelectSemester?: (semesterId: number) => void;
   onManageSemesters?: () => void;
   isReadOnly?: boolean;
+  onNavigateTab?: (section: 'work' | 'progress', tab: string) => void;
 }
 
 export const Header: React.FC<HeaderProps> = ({
+  eyebrow,
   pageTitle,
-  currentTheme,
-  onToggleTheme,
   onOpenCommandPalette,
-  onOpenMobileMenu,
   onQuickAction,
   overdueAssignments = [],
   upcomingExams = [],
@@ -75,6 +45,7 @@ export const Header: React.FC<HeaderProps> = ({
   onSelectSemester,
   onManageSemesters,
   isReadOnly = false,
+  onNavigateTab,
 }) => {
   const [isQuickOpen, setIsQuickOpen] = useState(false);
   const [isNotifOpen, setIsNotifOpen] = useState(false);
@@ -96,8 +67,19 @@ export const Header: React.FC<HeaderProps> = ({
         setIsSemesterOpen(false);
       }
     };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setIsQuickOpen(false);
+        setIsNotifOpen(false);
+        setIsSemesterOpen(false);
+      }
+    };
     document.addEventListener('mousedown', handleClickOutside);
-    return () => document.removeEventListener('mousedown', handleClickOutside);
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('mousedown', handleClickOutside);
+      document.removeEventListener('keydown', onKey);
+    };
   }, []);
 
   const totalNotifications =
@@ -105,343 +87,255 @@ export const Header: React.FC<HeaderProps> = ({
     upcomingExams.filter((e) => e.is_imminent).length +
     attendanceWarnings.length;
 
+  const quickActions: Array<{
+    id: QuickAddKind;
+    label: string;
+    icon: React.ComponentType<{ className?: string; strokeWidth?: number }>;
+  }> = [
+    { id: 'assignment', label: 'Assignment', icon: CheckSquare },
+    { id: 'attendance', label: 'Attendance', icon: UserCheck },
+    { id: 'note', label: 'Note', icon: FileText },
+    { id: 'exam', label: 'Exam', icon: Clock },
+    { id: 'session', label: 'Class slot', icon: Calendar },
+  ];
+
   return (
-    <header className="sticky top-0 z-20 h-14 bg-surface border-b border-border-subtle px-4 sm:px-6 flex items-center justify-between gap-2">
-      {/* Left: Mobile Menu Toggle, Title & Global Semester Selector */}
-      <div className="flex items-center space-x-2.5 min-w-0">
-        <button
-          onClick={onOpenMobileMenu}
-          className="md:hidden w-8 h-8 flex items-center justify-center rounded-lg text-txt-secondary hover:text-txt-primary hover:bg-surface-elevated transition-colors shrink-0"
-          aria-label="Open mobile menu"
-        >
-          <Menu className="w-4 h-4" />
-        </button>
-
-        <div
-          className="w-7 h-7 rounded-lg bg-accent-subtle border border-accent/20 flex items-center justify-center shrink-0 text-accent"
-          title={`CampusOS ${pageTitle}`}
-          aria-hidden="true"
-        >
-          {(() => {
-            const Icon = PAGE_ICONS[pageTitle.toLowerCase()] || LayoutDashboard;
-            return <Icon className="w-3.5 h-3.5" />;
-          })()}
-        </div>
-
-        <h1 className="text-sm font-medium tracking-tight text-txt-primary capitalize truncate">
-          {pageTitle}
-        </h1>
-
-        {/* Global Semester Selector */}
-        {(semesters.length > 0 || onManageSemesters) && (
-          <div className="relative ml-2" ref={semRef}>
-            <button
-              type="button"
-              onClick={() => setIsSemesterOpen((v) => !v)}
-              aria-label="Select semester"
-              aria-expanded={isSemesterOpen}
-              className="h-8 px-2.5 inline-flex items-center space-x-1.5 text-xs rounded-lg bg-surface-elevated hover:bg-surface-hover border border-border-subtle text-txt-primary transition-colors max-w-[200px]"
-            >
-              {viewedSemester?.status === 'archived' ? (
-                <Lock className="w-3 h-3 text-txt-muted shrink-0" />
-              ) : (
+    <header className="pt-6 sm:pt-9 px-5 sm:px-10 max-w-[1208px] w-full flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+      {/* Left: Date/Breadcrumb + h1 + Semester Chip */}
+      <div className="min-w-0">
+        <div className="flex flex-wrap items-center gap-2.5 mb-1.5">
+          <span className="text-[13px] font-medium text-[var(--muted)]">{eyebrow}</span>
+          {viewedSemester && (
+            <div className="relative" ref={semRef}>
+              <button
+                type="button"
+                onClick={() => setIsSemesterOpen((v) => !v)}
+                aria-expanded={isSemesterOpen}
+                aria-label="Switch semester"
+                className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[13px] font-medium bg-[var(--surface)] border border-[var(--border)] text-[var(--ink-2)] hover:bg-[var(--surface-hover)] transition-colors"
+              >
                 <span
-                  className={`w-1.5 h-1.5 rounded-full shrink-0 ${
-                    viewedSemester?.is_current ? 'bg-semantic-success' : 'bg-accent'
+                  aria-hidden="true"
+                  className={`w-2 h-2 rounded-full ${
+                    viewedSemester.status === 'archived'
+                      ? 'bg-[var(--muted)]'
+                      : viewedSemester.is_current
+                      ? 'bg-[var(--good)]'
+                      : 'bg-[var(--primary)]'
                   }`}
                 />
-              )}
-              <span className="truncate font-medium">
-                {viewedSemester ? viewedSemester.name : 'No Semester'}
-              </span>
-              <ChevronDown className="w-3.5 h-3.5 text-txt-muted shrink-0" />
-            </button>
+                <span>{viewedSemester.name}</span>
+                {viewedSemester.status === 'archived' && <Lock className="w-3 h-3 text-[var(--muted)]" />}
+                <ChevronDown className="w-3.5 h-3.5 text-[var(--muted)]" />
+              </button>
 
-            {isSemesterOpen && (
-              <div
-                role="menu"
-                aria-label="Semesters menu"
-                className="absolute left-0 mt-1.5 w-64 rounded-xl bg-surface border border-border-default shadow-lg p-1.5 animate-fadeIn z-50"
-              >
-                <div className="px-2 py-1 text-[10px] font-medium uppercase tracking-wider text-txt-muted">
-                  Browsing Semester
-                </div>
-                <div className="max-h-60 overflow-y-auto space-y-0.5">
-                  {semesters.length === 0 ? (
-                    <div className="px-2.5 py-3 text-xs text-txt-muted text-center">
-                      No semesters created yet.
-                    </div>
-                  ) : (
-                    semesters.map((sem) => {
-                      const isSelected = viewedSemester?.id === sem.id;
+              {isSemesterOpen && (
+                <div
+                  role="menu"
+                  aria-label="Semester switcher"
+                  style={{ boxShadow: 'var(--shadow-pop)' }}
+                  className="absolute left-0 mt-2 w-64 rounded-[18px] bg-[var(--surface)] border border-[var(--border)] p-2 z-50 animate-fadeIn"
+                >
+                  <div className="px-3 py-1.5 text-[12px] font-semibold uppercase tracking-[0.06em] text-[var(--muted)]">
+                    Semesters
+                  </div>
+                  <div className="max-h-60 overflow-y-auto space-y-0.5">
+                    {semesters.map((sem) => {
+                      const selected = sem.id === viewedSemester.id;
                       return (
                         <button
                           key={sem.id}
                           type="button"
+                          role="menuitem"
                           onClick={() => {
                             setIsSemesterOpen(false);
                             onSelectSemester?.(sem.id);
                           }}
-                          className={`w-full flex items-center justify-between px-2.5 py-2 rounded-lg text-left text-xs transition-colors ${
-                            isSelected
-                              ? 'bg-surface-elevated text-txt-primary font-medium'
-                              : 'text-txt-secondary hover:bg-surface-elevated/60 hover:text-txt-primary'
+                          className={`w-full min-h-[40px] px-3 py-1.5 rounded-[12px] text-left text-[13px] flex items-center justify-between gap-2 transition-colors ${
+                            selected
+                              ? 'bg-[var(--primary-bg)] text-[var(--primary)] font-semibold'
+                              : 'text-[var(--ink)] hover:bg-[var(--surface-hover)]'
                           }`}
                         >
-                          <div className="min-w-0 pr-2">
-                            <div className="flex items-center space-x-1.5">
-                              {sem.status === 'archived' && (
-                                <Lock className="w-3 h-3 text-txt-muted shrink-0" />
-                              )}
-                              <span className="truncate">{sem.name}</span>
-                            </div>
-                            <span className="text-[10px] text-txt-muted block truncate">
-                              {sem.academic_year || (sem.semester_number ? `Term ${sem.semester_number}` : 'Academic Term')}
-                            </span>
-                          </div>
-                          <div className="flex items-center space-x-1.5 shrink-0">
+                          <span className="truncate">{sem.name}</span>
+                          <span className="flex items-center gap-1.5 shrink-0">
                             {sem.is_current && (
-                              <span className="text-[10px] px-1.5 py-0.5 rounded bg-semantic-success-subtle text-semantic-success font-medium">
-                                Active
-                              </span>
+                              <span className="text-[12px] text-[var(--good)] font-medium">Active</span>
                             )}
                             {sem.status === 'archived' && (
-                              <span className="text-[10px] px-1.5 py-0.5 rounded bg-surface-elevated border border-border-subtle text-txt-muted">
-                                Archived
-                              </span>
+                              <span className="text-[12px] text-[var(--muted)]">Archived</span>
                             )}
-                            {sem.status === 'planned' && (
-                              <span className="text-[10px] px-1.5 py-0.5 rounded bg-accent-subtle text-accent-text">
-                                Planned
-                              </span>
-                            )}
-                            {isSelected && <Check className="w-3.5 h-3.5 text-accent" />}
-                          </div>
+                            {selected && <Check className="w-3.5 h-3.5" />}
+                          </span>
                         </button>
                       );
-                    })
+                    })}
+                  </div>
+                  {onManageSemesters && (
+                    <div className="mt-1.5 pt-1.5 border-t border-[var(--border)]">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setIsSemesterOpen(false);
+                          onManageSemesters();
+                        }}
+                        className="w-full min-h-[38px] px-3 rounded-[12px] text-left text-[13px] font-semibold text-[var(--primary)] hover:bg-[var(--surface-hover)] transition-colors"
+                      >
+                        Manage semesters
+                      </button>
+                    </div>
                   )}
                 </div>
-
-                {onManageSemesters && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setIsSemesterOpen(false);
-                      onManageSemesters();
-                    }}
-                    className="w-full flex items-center space-x-2 px-2.5 py-1.5 mt-1 pt-1.5 border-t border-border-subtle text-xs text-accent-text hover:bg-surface-elevated rounded-lg transition-colors text-left"
-                  >
-                    <Layers className="w-3.5 h-3.5" />
-                    <span>Manage Semesters</span>
-                  </button>
-                )}
-              </div>
-            )}
-          </div>
-        )}
-      </div>
-
-      {/* Center: Command Palette Trigger */}
-      <div className="hidden md:flex flex-1 max-w-xs mx-2">
-        <button
-          onClick={onOpenCommandPalette}
-          className="w-full h-8 flex items-center justify-between px-2.5 text-xs text-txt-muted bg-surface-elevated hover:text-txt-secondary hover:bg-surface-hover border border-border-subtle rounded-lg transition-colors group"
-        >
-          <div className="flex items-center space-x-2">
-            <Search className="w-3.5 h-3.5" />
-            <span>Search</span>
-          </div>
-          <kbd className="px-1.5 py-0.5 text-[10px] font-mono text-txt-muted bg-surface border border-border-subtle rounded leading-none">
-            Ctrl+K
-          </kbd>
-        </button>
-      </div>
-
-      {/* Right Controls */}
-      <div className="flex items-center space-x-1.5 sm:space-x-2 shrink-0">
-        {/* Mobile Search Icon Button */}
-        <button
-          onClick={onOpenCommandPalette}
-          className="md:hidden w-8 h-8 flex items-center justify-center rounded-lg text-txt-secondary hover:text-txt-primary hover:bg-surface-elevated transition-colors"
-          title="Search"
-        >
-          <Search className="w-4 h-4" />
-        </button>
-
-        {/* Theme Quick Toggle */}
-        <button
-          onClick={() => onToggleTheme(currentTheme === 'dark' ? 'light' : 'dark')}
-          className="w-8 h-8 flex items-center justify-center rounded-lg text-txt-muted hover:text-txt-primary hover:bg-surface-elevated border border-transparent hover:border-border-subtle transition-colors"
-          title={`Switch to ${currentTheme === 'dark' ? 'light' : 'dark'} mode`}
-          aria-label="Toggle theme"
-        >
-          {currentTheme === 'dark' ? (
-            <Sun className="w-4 h-4" />
-          ) : (
-            <Moon className="w-4 h-4" />
-          )}
-        </button>
-
-        {/* Notifications Popover */}
-        <div className="relative" ref={notifRef}>
-          <button
-            onClick={() => setIsNotifOpen((v) => !v)}
-            className="relative w-8 h-8 flex items-center justify-center rounded-lg text-txt-muted hover:text-txt-primary hover:bg-surface-elevated border border-transparent hover:border-border-subtle transition-colors"
-            aria-label="Notifications"
-          >
-            <Bell className="w-4 h-4" />
-            {totalNotifications > 0 && (
-              <span className="absolute top-1.5 right-1.5 w-1.5 h-1.5 rounded-full bg-semantic-danger" />
-            )}
-          </button>
-
-          {isNotifOpen && (
-            <div className="absolute right-0 mt-2 w-72 sm:w-80 rounded-xl bg-surface border border-border-default shadow-lg p-3 animate-fadeIn z-50">
-              <div className="flex items-center justify-between pb-2 border-b border-border-subtle">
-                <span className="text-xs font-medium text-txt-primary">Notifications</span>
-                <span className="text-[11px] text-txt-muted font-mono">
-                  {totalNotifications} active alert{totalNotifications === 1 ? '' : 's'}
-                </span>
-              </div>
-
-              <div className="max-h-60 overflow-y-auto mt-2 space-y-1.5">
-                {totalNotifications === 0 ? (
-                  <div className="py-6 px-3 flex flex-col items-center justify-center text-center">
-                    <div className="w-7 h-7 rounded-lg bg-surface-elevated border border-border-subtle flex items-center justify-center text-txt-muted mb-1.5">
-                      <Bell className="w-3.5 h-3.5" />
-                    </div>
-                    <p className="text-xs font-normal text-txt-primary">All caught up</p>
-                    <p className="text-[11px] text-txt-muted mt-0.5">
-                      No active academic alerts or pending actions.
-                    </p>
-                  </div>
-                ) : (
-                  <>
-                    {overdueAssignments.map((a) => (
-                      <div
-                        key={`notif-a-${a.id}`}
-                        className="p-2 rounded-lg bg-surface-elevated border border-border-subtle text-xs"
-                      >
-                        <p className="font-medium text-semantic-danger">Overdue: {a.title}</p>
-                        <p className="text-[11px] text-txt-muted mt-0.5">
-                          Due date was {a.due_date.slice(0, 10)}
-                        </p>
-                      </div>
-                    ))}
-
-                    {upcomingExams
-                      .filter((e) => e.is_imminent)
-                      .map((e) => (
-                        <div
-                          key={`notif-e-${e.id}`}
-                          className="p-2 rounded-lg bg-surface-elevated border border-border-subtle text-xs"
-                        >
-                          <p className="font-medium text-txt-primary">Exam: {e.title}</p>
-                          <p className="text-[11px] text-txt-muted mt-0.5">
-                            {e.days_remaining === 0
-                              ? 'Today'
-                              : e.days_remaining === 1
-                              ? 'Tomorrow'
-                              : `In ${e.days_remaining} days`}
-                          </p>
-                        </div>
-                      ))}
-
-                    {attendanceWarnings.map((att) => (
-                      <div
-                        key={`notif-att-${att.subject_id}`}
-                        className="p-2 rounded-lg bg-surface-elevated border border-border-subtle text-xs"
-                      >
-                        <p className="font-medium text-semantic-warning">
-                          Low Attendance: {att.subject_code} ({att.percentage}%)
-                        </p>
-                        <p className="text-[11px] text-txt-muted mt-0.5">
-                          Below required academic threshold
-                        </p>
-                      </div>
-                    ))}
-                  </>
-                )}
-              </div>
+              )}
             </div>
           )}
         </div>
 
-        {/* Primary "+ New" Action Dropdown */}
-        <div className="relative" ref={quickRef}>
+        <h1 className="font-display text-[32px] sm:text-[40px] font-bold leading-[1.1] tracking-tight text-[var(--ink)]">
+          {pageTitle}
+        </h1>
+      </div>
+
+      {/* Right: Search, Bell, + Add */}
+      <div className="flex items-center gap-2.5 shrink-0">
+        <button
+          type="button"
+          onClick={onOpenCommandPalette}
+          aria-label="Search CampusOS (Ctrl+K)"
+          className="min-h-[44px] px-4 rounded-full bg-[var(--surface)] border border-[var(--border)] hover:bg-[var(--surface-hover)] text-[14px] text-[var(--ink-2)] inline-flex items-center gap-2 transition-colors"
+        >
+          <Search className="w-4 h-4 text-[var(--muted)]" strokeWidth={1.8} />
+          <span className="hidden sm:inline">Search</span>
+          <kbd className="hidden md:inline text-[12px] font-mono text-[var(--muted)] bg-[var(--surface-soft)] px-2 py-0.5 rounded-full">
+            Ctrl+K
+          </kbd>
+        </button>
+
+        {/* Notifications Bell */}
+        <div className="relative" ref={notifRef}>
           <button
-            onClick={() => !isReadOnly && setIsQuickOpen((v) => !v)}
-            disabled={isReadOnly}
-            title={isReadOnly ? 'Archived semester is read-only' : 'Create new academic item'}
-            className="h-8 px-2.5 inline-flex items-center space-x-1.5 text-xs font-medium rounded-lg transition-colors bg-accent hover:bg-accent-hover text-white disabled:opacity-40 disabled:cursor-not-allowed"
+            type="button"
+            onClick={() => setIsNotifOpen((v) => !v)}
+            aria-label="Notifications"
+            aria-expanded={isNotifOpen}
+            className="relative w-11 h-11 rounded-full bg-[var(--surface)] border border-[var(--border)] hover:bg-[var(--surface-hover)] flex items-center justify-center text-[var(--ink-2)] transition-colors"
           >
-            <Plus className="w-3.5 h-3.5" />
-            <span>New</span>
+            <Bell className="w-5 h-5" strokeWidth={1.8} />
+            {totalNotifications > 0 && (
+              <span
+                aria-label={`${totalNotifications} unread alerts`}
+                className="absolute top-2.5 right-2.5 w-2 h-2 rounded-full bg-[var(--saffron)]"
+              />
+            )}
           </button>
 
-          {isQuickOpen && !isReadOnly && (
-            <div className="absolute right-0 mt-1.5 w-48 rounded-xl bg-surface border border-border-default shadow-lg p-1 animate-fadeIn z-50">
-              <button
-                onClick={() => {
-                  setIsQuickOpen(false);
-                  onQuickAction('assignment');
-                }}
-                className="w-full flex items-center space-x-2 px-2.5 py-1.5 text-xs font-normal text-txt-primary hover:bg-surface-elevated rounded-lg transition-colors text-left"
-              >
-                <CheckSquare className="w-3.5 h-3.5 text-txt-muted" />
-                <span>Assignment</span>
-              </button>
-              <button
-                onClick={() => {
-                  setIsQuickOpen(false);
-                  onQuickAction('note');
-                }}
-                className="w-full flex items-center space-x-2 px-2.5 py-1.5 text-xs font-normal text-txt-primary hover:bg-surface-elevated rounded-lg transition-colors text-left"
-              >
-                <FileText className="w-3.5 h-3.5 text-txt-muted" />
-                <span>Note</span>
-              </button>
-              <button
-                onClick={() => {
-                  setIsQuickOpen(false);
-                  onQuickAction('session');
-                }}
-                className="w-full flex items-center space-x-2 px-2.5 py-1.5 text-xs font-normal text-txt-primary hover:bg-surface-elevated rounded-lg transition-colors text-left"
-              >
-                <Calendar className="w-3.5 h-3.5 text-txt-muted" />
-                <span>Timetable Session</span>
-              </button>
-              <button
-                onClick={() => {
-                  setIsQuickOpen(false);
-                  onQuickAction('exam');
-                }}
-                className="w-full flex items-center space-x-2 px-2.5 py-1.5 text-xs font-normal text-txt-primary hover:bg-surface-elevated rounded-lg transition-colors text-left"
-              >
-                <Clock className="w-3.5 h-3.5 text-txt-muted" />
-                <span>Examination</span>
-              </button>
-              <button
-                onClick={() => {
-                  setIsQuickOpen(false);
-                  onQuickAction('attendance');
-                }}
-                className="w-full flex items-center space-x-2 px-2.5 py-1.5 text-xs font-normal text-txt-primary hover:bg-surface-elevated rounded-lg transition-colors text-left"
-              >
-                <UserCheck className="w-3.5 h-3.5 text-txt-muted" />
-                <span>Mark Attendance</span>
-              </button>
-              <button
-                onClick={() => {
-                  setIsQuickOpen(false);
-                  onQuickAction('subject');
-                }}
-                className="w-full flex items-center space-x-2 px-2.5 py-1.5 text-xs font-normal text-txt-primary hover:bg-surface-elevated rounded-lg transition-colors text-left border-t border-border-subtle mt-1 pt-1"
-              >
-                <BookOpen className="w-3.5 h-3.5 text-txt-muted" />
-                <span>Add Course</span>
-              </button>
+          {isNotifOpen && (
+            <div
+              role="dialog"
+              aria-label="Notifications"
+              style={{ boxShadow: 'var(--shadow-pop)' }}
+              className="absolute right-0 mt-2 w-80 rounded-[18px] bg-[var(--surface)] border border-[var(--border)] p-4 z-50 animate-fadeIn space-y-3"
+            >
+              <div className="flex items-center justify-between">
+                <span className="text-[13px] font-semibold uppercase tracking-[0.06em] text-[var(--muted)]">
+                  Alerts
+                </span>
+                <span className="text-[12px] text-[var(--muted)] tabular-nums">
+                  {totalNotifications} active
+                </span>
+              </div>
+
+              {totalNotifications === 0 ? (
+                <p className="text-[14px] text-[var(--ink-2)] py-2">All clear right now.</p>
+              ) : (
+                <div className="space-y-2 max-h-64 overflow-y-auto">
+                  {overdueAssignments.slice(0, 3).map((a) => (
+                    <button
+                      key={`a-${a.id}`}
+                      type="button"
+                      onClick={() => {
+                        setIsNotifOpen(false);
+                        onNavigateTab?.('work', 'assignments');
+                      }}
+                      className="w-full text-left p-2.5 rounded-[12px] bg-[var(--risk-bg)] text-[var(--risk)] text-[13px] font-medium hover:opacity-90"
+                    >
+                      Overdue: {a.title}
+                    </button>
+                  ))}
+                  {upcomingExams
+                    .filter((e) => e.is_imminent)
+                    .slice(0, 3)
+                    .map((e) => (
+                      <button
+                        key={`e-${e.id}`}
+                        type="button"
+                        onClick={() => {
+                          setIsNotifOpen(false);
+                          onNavigateTab?.('work', 'exams');
+                        }}
+                        className="w-full text-left p-2.5 rounded-[12px] bg-[var(--saffron-bg)] text-[var(--saffron-ink)] text-[13px] font-medium hover:opacity-90"
+                      >
+                        Exam soon: {e.title} ({e.days_remaining === 0 ? 'Today' : `${e.days_remaining}d`})
+                      </button>
+                    ))}
+                  {attendanceWarnings.slice(0, 3).map((w) => (
+                    <button
+                      key={`w-${w.subject_id}`}
+                      type="button"
+                      onClick={() => {
+                        setIsNotifOpen(false);
+                        onNavigateTab?.('progress', 'attendance');
+                      }}
+                      className="w-full text-left p-2.5 rounded-[12px] bg-[var(--warn-bg)] text-[var(--warn)] text-[13px] font-medium hover:opacity-90"
+                    >
+                      Attendance below target in {w.subject_code || w.subject_name} ({w.percentage}%)
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+
+        {/* Quick Add (+ Add) */}
+        <div className="relative" ref={quickRef}>
+          <button
+            type="button"
+            disabled={isReadOnly}
+            onClick={() => setIsQuickOpen((v) => !v)}
+            aria-expanded={isQuickOpen}
+            title={isReadOnly ? 'Archived semester is read-only' : 'Quick Add (N)'}
+            className="min-h-[44px] px-5 rounded-full bg-[var(--primary)] hover:bg-[var(--primary-hover)] text-[var(--primary-ink)] text-[14px] font-semibold inline-flex items-center gap-1.5 transition-colors disabled:opacity-45 disabled:cursor-not-allowed"
+          >
+            <Plus className="w-4 h-4" strokeWidth={2.2} />
+            <span>Add</span>
+          </button>
+
+          {isQuickOpen && (
+            <div
+              role="menu"
+              aria-label="Quick add"
+              style={{ boxShadow: 'var(--shadow-pop)' }}
+              className="absolute right-0 mt-2 w-52 rounded-[18px] bg-[var(--surface)] border border-[var(--border)] p-1.5 z-50 animate-fadeIn"
+            >
+              {quickActions.map((act) => {
+                const Icon = act.icon;
+                return (
+                  <button
+                    key={act.id}
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      setIsQuickOpen(false);
+                      onQuickAction(act.id);
+                    }}
+                    className="w-full min-h-[42px] px-3 rounded-[12px] flex items-center gap-2.5 text-[14px] font-medium text-[var(--ink)] hover:bg-[var(--surface-hover)] transition-colors"
+                  >
+                    <Icon className="w-4 h-4 text-[var(--ink-2)]" strokeWidth={1.8} />
+                    <span>{act.label}</span>
+                  </button>
+                );
+              })}
             </div>
           )}
         </div>

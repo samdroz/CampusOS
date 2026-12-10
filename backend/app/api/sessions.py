@@ -3,8 +3,14 @@ from sqlalchemy.orm import Session
 from typing import List, Optional
 from backend.app.core.database import get_db
 from backend.app.core.security import verify_csrf_protection
-from backend.app.models.models import ClassSession, Subject
-from backend.app.schemas.schemas import ClassSessionCreate, ClassSessionUpdate, ClassSessionOut
+from backend.app.models.models import ClassSession, PeriodTiming, Subject
+from backend.app.schemas.schemas import (
+    ClassSessionCreate,
+    ClassSessionUpdate,
+    ClassSessionOut,
+    PeriodTimingItem,
+    PeriodTimingsUpdate,
+)
 from backend.app.services.semester_service import ensure_subject_writable, resolve_semester
 from backend.app.services.timetable_service import check_session_overlap
 
@@ -85,6 +91,52 @@ def create_session(data: ClassSessionCreate, db: Session = Depends(get_db)):
     db.commit()
     db.refresh(session)
     return session_to_out(session)
+
+
+DEFAULT_PERIOD_TIMINGS = [
+    {"label": "Period 1", "start_time": "09:00", "end_time": "09:50", "kind": "class", "sort_order": 0},
+    {"label": "Period 2", "start_time": "09:50", "end_time": "10:40", "kind": "class", "sort_order": 1},
+    {"label": "Tea Break", "start_time": "10:40", "end_time": "11:00", "kind": "break", "sort_order": 2},
+    {"label": "Period 3", "start_time": "11:00", "end_time": "11:50", "kind": "class", "sort_order": 3},
+    {"label": "Period 4", "start_time": "11:50", "end_time": "12:40", "kind": "class", "sort_order": 4},
+    {"label": "Lunch Break", "start_time": "12:40", "end_time": "13:30", "kind": "break", "sort_order": 5},
+    {"label": "Period 5", "start_time": "13:30", "end_time": "14:20", "kind": "class", "sort_order": 6},
+    {"label": "Period 6", "start_time": "14:20", "end_time": "15:10", "kind": "class", "sort_order": 7},
+]
+
+
+@router.get("/timings", response_model=List[PeriodTimingItem])
+def get_period_timings(db: Session = Depends(get_db)):
+    rows = db.query(PeriodTiming).order_by(PeriodTiming.sort_order.asc(), PeriodTiming.start_time.asc()).all()
+    if not rows:
+        return [PeriodTimingItem(**item) for item in DEFAULT_PERIOD_TIMINGS]
+    return rows
+
+
+@router.put("/timings", response_model=List[PeriodTimingItem], dependencies=[Depends(verify_csrf_protection)])
+def save_period_timings(data: PeriodTimingsUpdate, db: Session = Depends(get_db)):
+    for item in data.timings:
+        if item.start_time >= item.end_time:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=f"Period '{item.label}' end time must be after start time.",
+            )
+    db.query(PeriodTiming).delete()
+    created = []
+    for idx, item in enumerate(data.timings):
+        row = PeriodTiming(
+            label=item.label.strip(),
+            start_time=item.start_time,
+            end_time=item.end_time,
+            kind=item.kind,
+            sort_order=idx,
+        )
+        db.add(row)
+        created.append(row)
+    db.commit()
+    for row in created:
+        db.refresh(row)
+    return created
 
 
 @router.get("/{session_id}", response_model=ClassSessionOut)

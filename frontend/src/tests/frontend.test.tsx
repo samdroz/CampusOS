@@ -360,8 +360,8 @@ describe('Frontend Business Logic & Validation Test Suite', () => {
         </PageTransition>
       );
 
-      // During the transition: outgoing and incoming are rendered, with NO page-covering overlay
-      expect(container.textContent).toContain('Dashboard View');
+      // Immediate unmount of outgoing view prevents visual ghosting, with NO page-covering overlay
+      expect(container.textContent).not.toContain('Dashboard View');
       expect(container.textContent).toContain('Subjects View');
       expect(container.querySelector('.contextual-nav-loader')).toBeNull();
 
@@ -398,24 +398,18 @@ describe('Frontend Business Logic & Validation Test Suite', () => {
       });
     });
 
-    it('renders non-blocking inline academic animation badge in Header beside page title', () => {
-      const { container } = render(
+    it('renders eyebrow and page title in Header', () => {
+      render(
         <Header
-          pageTitle="subjects"
-          currentTheme="dark"
-          onToggleTheme={vi.fn()}
+          eyebrow="Semester 2"
+          pageTitle="Classes"
           onOpenCommandPalette={vi.fn()}
-          onOpenMobileMenu={vi.fn()}
           onQuickAction={vi.fn()}
         />
       );
 
-      // Title is rendered
-      expect(screen.getByText('subjects')).toBeDefined();
-      // Non-blocking inline icon container is rendered in header
-      const inlineBadge = container.querySelector('[title="CampusOS subjects"]');
-      expect(inlineBadge).not.toBeNull();
-      expect(inlineBadge?.classList.contains('w-7')).toBe(true);
+      expect(screen.getByText('Classes')).toBeDefined();
+      expect(screen.getByText('Semester 2')).toBeDefined();
     });
   });
 
@@ -723,15 +717,13 @@ describe('Frontend Business Logic & Validation Test Suite', () => {
       vi.spyOn(api.debug, 'log').mockResolvedValue({ status: 'ok' });
     });
 
-    it('renders global semester selector in Header, switches viewed semester, and disables + New when archived', () => {
+    it('renders global semester selector in Header, switches viewed semester, and disables + Add when archived', () => {
       const onSelectSemester = vi.fn();
       const { rerender } = render(
         <Header
-          pageTitle="dashboard"
-          currentTheme="dark"
-          onToggleTheme={vi.fn()}
+          eyebrow="Academic workspace"
+          pageTitle="Today"
           onOpenCommandPalette={vi.fn()}
-          onOpenMobileMenu={vi.fn()}
           onQuickAction={vi.fn()}
           semesters={sampleSemesters}
           viewedSemester={sampleSemesters[0]}
@@ -741,7 +733,7 @@ describe('Frontend Business Logic & Validation Test Suite', () => {
         />
       );
 
-      const selectorBtn = screen.getByRole('button', { name: /Select semester/i });
+      const selectorBtn = screen.getByRole('button', { name: /Switch semester/i });
       expect(selectorBtn.textContent).toContain('Semester 2');
       fireEvent.click(selectorBtn);
       fireEvent.click(screen.getByText('Semester 1'));
@@ -749,11 +741,9 @@ describe('Frontend Business Logic & Validation Test Suite', () => {
 
       rerender(
         <Header
-          pageTitle="dashboard"
-          currentTheme="dark"
-          onToggleTheme={vi.fn()}
+          eyebrow="Academic workspace"
+          pageTitle="Today"
           onOpenCommandPalette={vi.fn()}
-          onOpenMobileMenu={vi.fn()}
           onQuickAction={vi.fn()}
           semesters={sampleSemesters}
           viewedSemester={sampleSemesters[1]}
@@ -763,8 +753,8 @@ describe('Frontend Business Logic & Validation Test Suite', () => {
         />
       );
 
-      const newBtn = screen.getByRole('button', { name: /New/i }) as HTMLButtonElement;
-      expect(newBtn.disabled).toBe(true);
+      const addBtn = screen.getByRole('button', { name: /Add/i }) as HTMLButtonElement;
+      expect(addBtn.disabled).toBe(true);
     });
 
     it('supports semester creation workflow with historical GPA fields on SemestersPage', async () => {
@@ -894,17 +884,18 @@ describe('Frontend Business Logic & Validation Test Suite', () => {
       vi.spyOn(api.notes, 'list').mockResolvedValue([]);
 
       render(<App />);
-      await screen.findByRole('button', { name: /Select semester/i });
+      await screen.findByRole('button', { name: /Switch semester/i });
 
-      // Navigate to Subjects page
-      fireEvent.click(screen.getByRole('button', { name: 'Subjects' }));
+      // Navigate to Classes -> Subjects tab
+      fireEvent.click(screen.getAllByRole('button', { name: /Classes/i })[0]);
+      fireEvent.click(await screen.findByRole('tab', { name: 'Subjects' }));
       expect(await screen.findByText('Current Semester Course')).toBeTruthy();
 
       // Switch to Semester 1 (slow dashboard response), then immediately switch back to Semester 2
-      fireEvent.click(screen.getByRole('button', { name: /Select semester/i }));
+      fireEvent.click(screen.getByRole('button', { name: /Switch semester/i }));
       fireEvent.click(screen.getByText('Semester 1'));
 
-      fireEvent.click(screen.getByRole('button', { name: /Select semester/i }));
+      fireEvent.click(screen.getByRole('button', { name: /Switch semester/i }));
       fireEvent.click(screen.getByText('Semester 2'));
 
       // Now resolve the stale Semester 1 dashboard response
@@ -1577,7 +1568,7 @@ describe('Frontend Business Logic & Validation Test Suite', () => {
         />
       );
 
-      expect(screen.getByText('Unified Academic Calendar')).toBeTruthy();
+      expect(screen.getByText('Classes · Calendar')).toBeTruthy();
       fireEvent.click(screen.getByText('Export Full Offline Backup (JSON)'));
       expect(exportSpy).toHaveBeenCalled();
     });
@@ -1636,16 +1627,15 @@ describe('Frontend Business Logic & Validation Test Suite', () => {
             ],
             insufficient_data_notes: ['1 course has no attendance logs yet (not flagged as risk).'],
           }}
-          onNavigate={navSpy}
+          onNavigateTab={navSpy}
           onQuickAction={vi.fn()}
           onToggleAssignmentComplete={vi.fn()}
         />
       );
 
       expect(screen.getByText(/Low attendance in CS301/i)).toBeTruthy();
-      expect(screen.getByText(/not flagged as risk/i)).toBeTruthy();
-      fireEvent.click(screen.getByRole('button', { name: /Review →/i }));
-      expect(navSpy).toHaveBeenCalledWith('attendance');
+      fireEvent.click(screen.getByRole('button', { name: /See details/i }));
+      expect(navSpy).toHaveBeenCalledWith('progress', 'attendance');
     });
 
     it('renders AnalyticsPage SVG trend chart and honest unconfigured degree credit target state', async () => {

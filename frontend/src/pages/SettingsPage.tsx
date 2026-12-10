@@ -73,14 +73,14 @@ interface ThemePreviewProps {
 
 const ThemeMiniPreview: React.FC<ThemePreviewProps> = ({ mode, selected, onSelect }) => {
   const isDark = mode === 'dark';
-  const bgApp = isDark ? 'bg-[#111113]' : 'bg-[#f6f7f9]';
-  const bgSidebar = isDark ? 'bg-[#18181b] border-white/10' : 'bg-white border-slate-200';
-  const bgCard = isDark ? 'bg-[#18181b] border-white/10' : 'bg-white border-slate-200/90';
-  const bgElev = isDark ? 'bg-[#212125]' : 'bg-[#f1f3f5]';
-  const textPri = isDark ? 'bg-[#f4f4f7]' : 'bg-[#111827]';
-  const textSec = isDark ? 'bg-[#989aa4]' : 'bg-[#6b7280]';
-  const accentBg = isDark ? 'bg-[#3b82f6]' : 'bg-[#2563eb]';
-  const accentTint = isDark ? 'bg-[#3b82f6]/15 border-[#3b82f6]/35' : 'bg-[#2563eb]/10 border-[#2563eb]/30';
+  const bgApp = isDark ? 'bg-[#14151C]' : 'bg-[#F6F1E7]';
+  const bgSidebar = isDark ? 'bg-[#1D1F2A] border-[#2B2E3D]' : 'bg-[#FFFFFF] border-[#E8E0CF]';
+  const bgCard = isDark ? 'bg-[#1D1F2A] border-[#2B2E3D]' : 'bg-[#FFFFFF] border-[#E8E0CF]';
+  const bgElev = isDark ? 'bg-[#262938]' : 'bg-[#F1EBDD]';
+  const textPri = isDark ? 'bg-[#F2EFE8]' : 'bg-[#1C1B22]';
+  const textSec = isDark ? 'bg-[#A5A4AE]' : 'bg-[#5B5A63]';
+  const accentBg = isDark ? 'bg-[#8E9BFF]' : 'bg-[#2F3A8F]';
+  const accentTint = isDark ? 'bg-[#8E9BFF]/18 border-[#8E9BFF]/35' : 'bg-[#2F3A8F]/10 border-[#2F3A8F]/30';
 
   return (
     <button
@@ -1277,18 +1277,18 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                     </div>
                   </div>
                   <span className="text-xs font-mono px-2.5 py-0.5 rounded-full bg-accent-subtle text-accent-text border border-accent/20">
-                    v1.1.0
+                    v1.2.0
                   </span>
                 </div>
 
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
                   <div className="p-3 rounded-lg bg-surface-elevated border border-border-subtle">
                     <span className="text-txt-secondary block">Release</span>
-                    <span className="text-txt-primary font-medium mt-0.5 block">Academic Lifecycle Update</span>
+                    <span className="text-txt-primary font-medium mt-0.5 block">Design &amp; Experience Update</span>
                   </div>
                   <div className="p-3 rounded-lg bg-surface-elevated border border-border-subtle">
                     <span className="text-txt-secondary block">Storage Engine</span>
-                    <span className="text-txt-primary font-medium mt-0.5 block">Local SQLite (Schema v5)</span>
+                    <span className="text-txt-primary font-medium mt-0.5 block">Local SQLite (Schema v6)</span>
                   </div>
                   <div className="p-3 rounded-lg bg-surface-elevated border border-border-subtle">
                     <span className="text-txt-secondary block">Privacy &amp; Network</span>

@@ -1,31 +1,30 @@
 import React, { useState, useEffect, useCallback, useRef, Suspense, lazy } from 'react';
 import { AlertCircle, RefreshCw, Lock, RotateCcw, Layers, X } from 'lucide-react';
 import { ToastProvider, useToast } from './components/Toast';
-import { Sidebar, SettingsSection } from './components/Sidebar';
-import { Header } from './components/Header';
+import { Sidebar, PrimarySection, SettingsSection } from './components/Sidebar';
+import { Header, QuickAddKind } from './components/Header';
+import { QuickAddDrawer } from './components/QuickAddDrawer';
 import { CommandPalette } from './components/CommandPalette';
 import { StartupSplash } from './components/StartupSplash';
 import { PageTransition } from './components/PageTransition';
 import { OnboardingModal } from './components/OnboardingModal';
 import { AcademicLoader } from './components/AcademicLoader';
+import { Button, Drawer } from './components/ui';
+import { formatGreeting } from './utils/greeting';
 import { getPlayfulMessagesEnabled, setPlayfulMessagesEnabled } from './utils/playfulMessages';
 import { dismissMigrationNotice, isMigrationNoticeDismissed } from './utils/migrationNotice';
 
 import { DashboardPage } from './pages/DashboardPage';
+import type { ClassesTab } from './pages/ClassesPage';
+import type { WorkTab } from './pages/WorkPage';
+import type { ProgressTab } from './pages/ProgressPage';
+import type { SetupTab, ThemeChoice } from './pages/SetupPage';
 
-const SubjectsPage = lazy(() => import('./pages/SubjectsPage').then((m) => ({ default: m.SubjectsPage })));
-const TimetablePage = lazy(() => import('./pages/TimetablePage').then((m) => ({ default: m.TimetablePage })));
-const AssignmentsPage = lazy(() => import('./pages/AssignmentsPage').then((m) => ({ default: m.AssignmentsPage })));
-const ExamsPage = lazy(() => import('./pages/ExamsPage').then((m) => ({ default: m.ExamsPage })));
-const AttendancePage = lazy(() => import('./pages/AttendancePage').then((m) => ({ default: m.AttendancePage })));
-const NotesPage = lazy(() => import('./pages/NotesPage').then((m) => ({ default: m.NotesPage })));
+const ClassesPage = lazy(() => import('./pages/ClassesPage').then((m) => ({ default: m.ClassesPage })));
+const WorkPage = lazy(() => import('./pages/WorkPage').then((m) => ({ default: m.WorkPage })));
+const ProgressPage = lazy(() => import('./pages/ProgressPage').then((m) => ({ default: m.ProgressPage })));
+const SetupPage = lazy(() => import('./pages/SetupPage').then((m) => ({ default: m.SetupPage })));
 const SettingsPage = lazy(() => import('./pages/SettingsPage').then((m) => ({ default: m.SettingsPage })));
-const SemestersPage = lazy(() => import('./pages/SemestersPage').then((m) => ({ default: m.SemestersPage })));
-const AcademicRulesPage = lazy(() => import('./pages/AcademicRulesPage').then((m) => ({ default: m.AcademicRulesPage })));
-const PerformancePage = lazy(() => import('./pages/PerformancePage').then((m) => ({ default: m.PerformancePage })));
-const InternalMarksPage = lazy(() => import('./pages/InternalMarksPage').then((m) => ({ default: m.InternalMarksPage })));
-const CalendarPage = lazy(() => import('./pages/CalendarPage').then((m) => ({ default: m.CalendarPage })));
-const AnalyticsPage = lazy(() => import('./pages/AnalyticsPage').then((m) => ({ default: m.AnalyticsPage })));
 
 import { api, setApiBaseUrl } from './api/client';
 import {
@@ -47,6 +46,8 @@ import {
   AttendanceRecord,
   OverallAttendanceSummary,
   Note,
+  PeriodTiming,
+  SemesterMilestone,
   SettingsMap,
   StudentProfile,
 } from './types';
@@ -57,8 +58,18 @@ const defaultSettings: SettingsMap = {
   major: '',
   attendance_threshold: '75.0',
   week_start: 'monday',
-  theme: 'dark',
+  theme: 'light',
 };
+
+function resolveEffectiveTheme(choice: ThemeChoice): 'light' | 'dark' {
+  if (choice === 'system') {
+    return typeof window !== 'undefined' &&
+      window.matchMedia?.('(prefers-color-scheme: dark)').matches
+      ? 'dark'
+      : 'light';
+  }
+  return choice;
+}
 
 const isAbortError = (err: unknown): boolean =>
   Boolean(err && typeof err === 'object' && (err as any).name === 'AbortError');
@@ -66,40 +77,97 @@ const isAbortError = (err: unknown): boolean =>
 const MainApp: React.FC = () => {
   const { success, error, info } = useToast();
 
-  // Persistent Theme State
-  const [theme, setTheme] = useState<'dark' | 'light'>(() => {
+  // Persistent Theme State (light default for fresh installs; preserves existing saved preference)
+  const [themeChoice, setThemeChoice] = useState<ThemeChoice>(() => {
     try {
       const saved = localStorage.getItem('campusos_theme');
-      return saved === 'light' ? 'light' : 'dark';
+      if (saved === 'dark' || saved === 'light' || saved === 'system') return saved;
+      return 'light';
     } catch {
-      return 'dark';
+      return 'light';
     }
   });
 
-  const handleToggleTheme = useCallback((newTheme: 'dark' | 'light') => {
-    setTheme(newTheme);
+  const theme = resolveEffectiveTheme(themeChoice);
+
+  const handleSelectTheme = useCallback((newChoice: ThemeChoice) => {
+    setThemeChoice(newChoice);
+    const resolved = resolveEffectiveTheme(newChoice);
     try {
-      localStorage.setItem('campusos_theme', newTheme);
+      localStorage.setItem('campusos_theme', newChoice);
+      document.documentElement.setAttribute('data-theme', resolved);
       document.documentElement.classList.remove('dark', 'light');
-      document.documentElement.classList.add(newTheme);
+      document.documentElement.classList.add(resolved);
     } catch (e) {
       console.error(e);
     }
-    api.settings.update({ theme: newTheme }).catch(() => {});
+    api.settings.update({ theme: newChoice }).catch(() => {});
   }, []);
 
+  const handleToggleTheme = useCallback(
+    (newTheme: 'dark' | 'light') => handleSelectTheme(newTheme),
+    [handleSelectTheme]
+  );
+
   useEffect(() => {
+    document.documentElement.setAttribute('data-theme', theme);
     document.documentElement.classList.remove('dark', 'light');
     document.documentElement.classList.add(theme);
   }, [theme]);
 
-  const [currentPage, setCurrentPage] = useState<string>('dashboard');
-  const [previousPage, setPreviousPage] = useState<string>('dashboard');
-  const [isSidebarCollapsed, setIsSidebarCollapsed] = useState<boolean>(false);
+  const [currentPage, setCurrentPage] = useState<string>('today');
+  const [previousPage, setPreviousPage] = useState<string>('today');
+  const [classesTab, setClassesTab] = useState<ClassesTab>('timetable');
+  const [workTab, setWorkTab] = useState<WorkTab>('assignments');
+  const [progressTab, setProgressTab] = useState<ProgressTab>('attendance');
+  const [setupTab, setSetupTab] = useState<SetupTab>('semesters');
+  const [selectedSubjectId, setSelectedSubjectId] = useState<number | null>(null);
+  const [selectedExamId, setSelectedExamId] = useState<number | null>(null);
+  const [quickDrawerKind, setQuickDrawerKind] = useState<QuickAddKind | null>(null);
   const [settingsSection, setSettingsSection] = useState<SettingsSection | null>(null);
   const [playfulMessagesEnabled, setPlayfulMessagesEnabledState] = useState<boolean>(() =>
     getPlayfulMessagesEnabled()
   );
+
+  const navigateToPage = useCallback((target: string, subTab?: string) => {
+    if (target === 'today' || target === 'dashboard') {
+      setCurrentPage('today');
+    } else if (target === 'classes' || target === 'timetable' || target === 'calendar' || target === 'subjects') {
+      setCurrentPage('classes');
+      setSelectedSubjectId(null);
+      if (subTab === 'timetable' || subTab === 'calendar' || subTab === 'subjects') setClassesTab(subTab);
+      else if (target === 'calendar' || target === 'subjects' || target === 'timetable') setClassesTab(target);
+    } else if (target === 'work' || target === 'assignments' || target === 'exams' || target === 'notes') {
+      setCurrentPage('work');
+      setSelectedExamId(null);
+      if (subTab === 'assignments' || subTab === 'exams' || subTab === 'notes') setWorkTab(subTab);
+      else if (target === 'assignments' || target === 'exams' || target === 'notes') setWorkTab(target);
+    } else if (
+      target === 'progress' ||
+      target === 'attendance' ||
+      target === 'internal-marks' ||
+      target === 'marks' ||
+      target === 'performance' ||
+      target === 'analytics' ||
+      target === 'trends'
+    ) {
+      setCurrentPage('progress');
+      if (subTab === 'attendance' || subTab === 'marks' || subTab === 'trends') setProgressTab(subTab);
+      else if (target === 'attendance') setProgressTab('attendance');
+      else if (target === 'internal-marks' || target === 'marks') setProgressTab('marks');
+      else if (target === 'performance' || target === 'analytics' || target === 'trends') setProgressTab('trends');
+    } else if (target === 'setup' || target === 'semesters' || target === 'regulations' || target === 'rules' || target === 'appearance') {
+      setCurrentPage('setup');
+      if (subTab === 'semesters' || subTab === 'rules' || subTab === 'appearance') setSetupTab(subTab);
+      else if (target === 'semesters') setSetupTab('semesters');
+      else if (target === 'regulations' || target === 'rules') setSetupTab('rules');
+      else if (target === 'appearance') setSetupTab('appearance');
+    } else if (target === 'settings') {
+      setCurrentPage('settings');
+    } else {
+      setCurrentPage('today');
+    }
+  }, []);
 
   const handleTogglePlayfulMessages = useCallback((enabled: boolean) => {
     setPlayfulMessagesEnabledState(enabled);
@@ -138,6 +206,8 @@ const MainApp: React.FC = () => {
   const [internalAssessments, setInternalAssessments] = useState<InternalAssessment[]>([]);
   const [internalBreakdowns, setInternalBreakdowns] = useState<SubjectInternalBreakdown[]>([]);
   const [riskOverview, setRiskOverview] = useState<AcademicRiskOverview | null>(null);
+  const [periodTimings, setPeriodTimings] = useState<PeriodTiming[]>([]);
+  const [milestones, setMilestones] = useState<SemesterMilestone[]>([]);
   const [profile, setProfile] = useState<StudentProfile | null>(null);
   const [settings, setSettings] = useState<SettingsMap>(defaultSettings);
   const [loading, setLoading] = useState<boolean>(true);
@@ -278,6 +348,8 @@ const MainApp: React.FC = () => {
         assessList,
         bkList,
         riskResp,
+        timingsResp,
+        milestonesResp,
       ] = await Promise.all([
         capture('dashboard', () => api.dashboard.get(targetSemesterId, reqInit)),
         capture('subjects', () => api.subjects.list(targetSemesterId, reqInit)),
@@ -323,6 +395,16 @@ const MainApp: React.FC = () => {
               return null;
             })
           : Promise.resolve(null),
+        api.sessions.timings(reqInit).catch((e) => {
+          if (isAbortError(e)) throw e;
+          return [] as PeriodTiming[];
+        }),
+        targetSemesterId !== null
+          ? api.semesters.milestones(targetSemesterId, reqInit).catch((e) => {
+              if (isAbortError(e)) throw e;
+              return [];
+            })
+          : Promise.resolve([] as SemesterMilestone[]),
       ]);
 
       if (gen !== fetchGenRef.current || controller.signal.aborted) {
@@ -347,6 +429,8 @@ const MainApp: React.FC = () => {
       setInternalAssessments(assessList || []);
       setInternalBreakdowns(bkList || []);
       setRiskOverview(riskResp);
+      setPeriodTimings(timingsResp || []);
+      setMilestones(milestonesResp || []);
     } catch (err: any) {
       if (isAbortError(err)) return;
       if (gen === fetchGenRef.current) {
@@ -528,15 +612,44 @@ const MainApp: React.FC = () => {
     return true;
   };
 
-  // Quick action from Header or Dashboard
-  const handleQuickAction = (actionType: 'assignment' | 'note' | 'attendance' | 'subject' | 'session' | 'exam') => {
-    if (actionType === 'assignment') setCurrentPage('assignments');
-    else if (actionType === 'note') setCurrentPage('notes');
-    else if (actionType === 'session') setCurrentPage('timetable');
-    else if (actionType === 'exam') setCurrentPage('exams');
-    else if (actionType === 'attendance') setCurrentPage('attendance');
-    else if (actionType === 'subject') setCurrentPage('subjects');
-  };
+  // Quick action from Header or Dashboard -> opens global Quick Add Drawer
+  const handleQuickAction = useCallback(
+    (actionType: QuickAddKind) => {
+      if (isViewedReadOnly) {
+        error('Archived Semester', 'Reopen this semester before adding records.');
+        return;
+      }
+      setQuickDrawerKind(actionType);
+    },
+    [isViewedReadOnly, error]
+  );
+
+  // Global keyboard shortcuts: Ctrl/Cmd+K for Search, N for Quick Add
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      const isEditable =
+        target &&
+        (target.tagName === 'INPUT' ||
+          target.tagName === 'TEXTAREA' ||
+          target.tagName === 'SELECT' ||
+          target.isContentEditable);
+
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setIsCommandPaletteOpen((v) => !v);
+        return;
+      }
+      if (!isEditable && !e.ctrlKey && !e.metaKey && !e.altKey && e.key.toLowerCase() === 'n') {
+        if (!isCommandPaletteOpen && !showOnboarding && !quickDrawerKind) {
+          e.preventDefault();
+          handleQuickAction('assignment');
+        }
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [isCommandPaletteOpen, showOnboarding, quickDrawerKind, handleQuickAction]);
 
   // Reset Demo Data
   const handleResetDemoData = async () => {
@@ -703,72 +816,101 @@ const MainApp: React.FC = () => {
   const overdueAssignments = assignments.filter((a) => a.is_overdue);
   const attendanceWarnings = attendanceSummary?.subjects.filter((s) => s.is_warning) || [];
 
+  const studentDisplayName =
+    profile?.preferred_name?.trim() ||
+    profile?.full_name?.trim() ||
+    settings.student_name ||
+    dashboardData?.student_name ||
+    '';
+
+  const todayFormatted = new Date().toLocaleDateString('en-US', {
+    weekday: 'long',
+    month: 'long',
+    day: 'numeric',
+  });
+
+  const headerEyebrow =
+    currentPage === 'today'
+      ? todayFormatted
+      : currentPage === 'classes'
+      ? 'Classes'
+      : currentPage === 'work'
+      ? 'Work'
+      : currentPage === 'progress'
+      ? 'Progress'
+      : currentPage === 'setup'
+      ? 'Setup'
+      : 'Account';
+
+  const headerTitle =
+    currentPage === 'today'
+      ? formatGreeting(studentDisplayName)
+      : currentPage === 'classes'
+      ? 'Classes'
+      : currentPage === 'work'
+      ? 'Work'
+      : currentPage === 'progress'
+      ? 'Progress'
+      : currentPage === 'setup'
+      ? 'Setup'
+      : 'Settings';
+
+  const activeNavSection: PrimarySection =
+    currentPage === 'classes' ||
+    currentPage === 'work' ||
+    currentPage === 'progress' ||
+    currentPage === 'setup'
+      ? (currentPage as PrimarySection)
+      : 'today';
+
   return (
-    <div className="flex h-screen bg-app text-txt-primary overflow-hidden font-sans transition-colors duration-150">
-      {/* Sidebar Navigation */}
+    <div className="flex h-screen bg-[var(--bg)] text-[var(--ink)] overflow-hidden font-sans transition-colors duration-150">
+      {/* Sidebar Navigation (5 categories) */}
       <Sidebar
-        currentPage={currentPage}
-        onNavigate={(p) => {
+        currentSection={activeNavSection}
+        onSelectSection={(sec) => {
           setSettingsSection(null);
-          setCurrentPage(p);
+          navigateToPage(sec);
         }}
         onOpenSettingsSection={(sec) => {
           if (currentPage !== 'settings') {
             setPreviousPage(currentPage);
           }
+          if (sec === 'appearance') {
+            navigateToPage('setup', 'appearance');
+            return;
+          }
           setSettingsSection(sec);
           setCurrentPage('settings');
         }}
-        isCollapsed={isSidebarCollapsed}
-        onToggleCollapse={() => setIsSidebarCollapsed((prev) => !prev)}
         pendingAssignmentsCount={dashboardData?.pending_assignments_count || 0}
         attendanceIsWarning={dashboardData?.attendance_is_warning || false}
-        semestersCount={semesters.length}
-        studentName={profile?.preferred_name?.trim() || profile?.full_name?.trim() || settings.student_name || ''}
+        studentName={studentDisplayName}
         studentId={profile?.roll_number?.trim() || profile?.register_number?.trim() || settings.student_id || ''}
-        isMobileOpen={isMobileNavOpen}
-        onMobileClose={() => setIsMobileNavOpen(false)}
       />
 
       {/* Main Content Area */}
-      <div className="flex-1 flex flex-col h-full overflow-hidden bg-app">
-        {/* Top Header */}
-        <Header
-          pageTitle={
-            ({
-              dashboard: 'Dashboard',
-              calendar: 'Calendar',
-              subjects: 'Subjects',
-              timetable: 'Timetable',
-              assignments: 'Assignments',
-              exams: 'Examinations',
-              'internal-marks': 'Internal Marks',
-              performance: 'Performance',
-              analytics: 'Analytics',
-              attendance: 'Attendance',
-              notes: 'Notes',
-              semesters: 'Semesters',
-              regulations: 'Academic Rules',
-              settings: 'Settings',
-            } as Record<string, string>)[currentPage] || currentPage
-          }
-          currentTheme={theme}
-          onToggleTheme={handleToggleTheme}
-          onOpenCommandPalette={() => setIsCommandPaletteOpen(true)}
-          onOpenMobileMenu={() => setIsMobileNavOpen(true)}
-          onQuickAction={handleQuickAction}
-          overdueAssignments={overdueAssignments}
-          upcomingExams={exams}
-          attendanceWarnings={attendanceWarnings}
-          semesters={semesters}
-          viewedSemester={viewedSemester}
-          onSelectSemester={handleSelectViewedSemester}
-          onManageSemesters={() => setCurrentPage('semesters')}
-          isReadOnly={isViewedReadOnly}
-        />
+      <div className="flex-1 flex flex-col h-full overflow-hidden bg-[var(--bg)]">
+        {/* Scrollable Workspace Body */}
+        <main className="flex-1 overflow-y-auto overflow-x-hidden pb-24 min-[900px]:pb-10">
+          {/* Shared Page Header */}
+          <Header
+            eyebrow={headerEyebrow}
+            pageTitle={headerTitle}
+            onOpenCommandPalette={() => setIsCommandPaletteOpen(true)}
+            onQuickAction={handleQuickAction}
+            overdueAssignments={overdueAssignments}
+            upcomingExams={exams}
+            attendanceWarnings={attendanceWarnings}
+            semesters={semesters}
+            viewedSemester={viewedSemester}
+            onSelectSemester={handleSelectViewedSemester}
+            onManageSemesters={() => navigateToPage('setup', 'semesters')}
+            isReadOnly={isViewedReadOnly}
+            onNavigateTab={(sec, tab) => navigateToPage(sec, tab)}
+          />
 
-        {/* Scrollable Page Body */}
-        <main className="flex-1 overflow-y-auto overflow-x-hidden bg-app">
+          <div className="px-5 sm:px-10 py-6 max-w-[1208px] w-full space-y-5">
           {/* Backend Connection / Profile Error Banner */}
           {loadError && !showFirstLaunchSplash && (
             <div
@@ -892,46 +1034,156 @@ const MainApp: React.FC = () => {
           )}
 
           <PageTransition pageKey={currentPage}>
-            <Suspense fallback={<AcademicLoader module="dashboard" message="Loading module..." />}>
-            {currentPage === 'dashboard' && (
+            <Suspense fallback={<AcademicLoader module="dashboard" message="Loading workspace..." />}>
+            {currentPage === 'today' && (
               <DashboardPage
                 data={dashboardData}
                 riskOverview={riskOverview}
                 loading={loading}
-                studentName={profile?.preferred_name?.trim() || profile?.full_name?.trim() || settings.student_name || dashboardData?.student_name || ''}
                 isReadOnly={isViewedReadOnly}
-                playfulMessagesEnabled={playfulMessagesEnabled}
-                onNavigate={(p) => setCurrentPage(p)}
+                sessions={sessions}
+                periodTimings={periodTimings}
+                attendanceRecords={attendanceRecords}
+                milestones={milestones}
+                notes={notes}
+                onNavigateTab={(sec, tab) => navigateToPage(sec, tab)}
                 onQuickAction={handleQuickAction}
                 onToggleAssignmentComplete={handleToggleAssignmentComplete}
+                onMarkSessionAttendance={async (subjectId, st, sessionName) => {
+                  const todayIso = new Date().toISOString().slice(0, 10);
+                  await handleRecordAttendance({
+                    subject_id: subjectId,
+                    date: todayIso,
+                    status: st,
+                    session_name: sessionName,
+                  });
+                }}
+                onToggleMilestone={async (m) => {
+                  await api.semesters.updateMilestone(m.id, { is_completed: !m.is_completed });
+                  await loadSemesterScopedData(viewedSemester?.id ?? null);
+                }}
+                onAddMilestone={async (title, targetDate) => {
+                  if (!viewedSemester?.id) return;
+                  await api.semesters.createMilestone(viewedSemester.id, {
+                    title,
+                    target_date: targetDate || null,
+                    sort_order: milestones.length,
+                  });
+                  await loadSemesterScopedData(viewedSemester.id);
+                }}
               />
             )}
 
-            {currentPage === 'calendar' && (
-              <CalendarPage
-                viewedSemesterId={viewedSemester?.id ?? null}
+            {currentPage === 'classes' && (
+              <ClassesPage
+                activeTab={classesTab}
+                onChangeTab={(t) => {
+                  setSelectedSubjectId(null);
+                  setClassesTab(t);
+                }}
                 viewedSemester={viewedSemester}
                 subjects={subjects}
+                sessions={sessions}
+                periodTimings={periodTimings}
+                assignments={assignments}
+                exams={exams}
+                notes={notes}
+                attendanceRecords={attendanceRecords}
+                attendanceSummary={attendanceSummary}
+                internalBreakdowns={internalBreakdowns}
                 isReadOnly={isViewedReadOnly}
-                onNavigate={(p) => setCurrentPage(p)}
+                selectedSubjectId={selectedSubjectId}
+                onSelectSubject={setSelectedSubjectId}
+                onCreateSession={handleCreateSession}
+                onUpdateSession={handleUpdateSession}
+                onDeleteSession={handleDeleteSession}
+                onSaveTimings={async (timings) => {
+                  const saved = await api.sessions.saveTimings(timings);
+                  setPeriodTimings(saved);
+                  success('Period timings saved', 'Timetable schedule updated.');
+                }}
+                onCreateSubject={handleCreateSubject}
+                onUpdateSubject={handleUpdateSubject}
+                onDeleteSubject={handleDeleteSubject}
+                onRefreshData={() => loadSemesterScopedData(viewedSemester?.id ?? null)}
                 onNotify={(kind, title, msg) => {
                   if (kind === 'success') success(title, msg);
-                  else if (kind === 'error') error(title, msg);
-                  else info(title, msg);
+                  else error(title, msg);
                 }}
-                onChanged={() => loadSemesterScopedData(viewedSemester?.id ?? null)}
               />
             )}
 
-            {currentPage === 'semesters' && (
-              <SemestersPage
+            {currentPage === 'work' && (
+              <WorkPage
+                activeTab={workTab}
+                onChangeTab={(t) => {
+                  setSelectedExamId(null);
+                  setWorkTab(t);
+                }}
+                subjects={subjects}
+                assignments={assignments}
+                exams={exams}
+                notes={notes}
+                isReadOnly={isViewedReadOnly}
+                selectedExamId={selectedExamId}
+                onSelectExam={setSelectedExamId}
+                onCreateAssignment={handleCreateAssignment}
+                onUpdateAssignment={handleUpdateAssignment}
+                onDeleteAssignment={handleDeleteAssignment}
+                onToggleAssignmentComplete={handleToggleAssignmentComplete}
+                onCreateExam={handleCreateExam}
+                onUpdateExam={handleUpdateExam}
+                onDeleteExam={handleDeleteExam}
+                onCreateNote={handleCreateNote}
+                onUpdateNote={handleUpdateNote}
+                onDeleteNote={handleDeleteNote}
+                onNotify={(kind, title, msg) => {
+                  if (kind === 'success') success(title, msg);
+                  else error(title, msg);
+                }}
+              />
+            )}
+
+            {currentPage === 'progress' && (
+              <ProgressPage
+                activeTab={progressTab}
+                onChangeTab={setProgressTab}
+                viewedSemester={viewedSemester}
                 semesters={semesters}
+                subjects={subjects}
+                attendanceRecords={attendanceRecords}
+                attendanceSummary={attendanceSummary}
+                internalBreakdowns={internalBreakdowns}
+                internalAssessments={internalAssessments}
+                performanceSummary={performanceSummary}
+                academicRecord={academicRecord}
+                subjectResults={subjectResults}
+                isReadOnly={isViewedReadOnly}
+                onNavigateToday={() => navigateToPage('today')}
+                onCreateAttendance={handleRecordAttendance}
+                onUpdateAttendance={handleUpdateAttendance}
+                onRefreshData={() => loadSemesterScopedData(viewedSemester?.id ?? null)}
+                onNotify={(kind, title, msg) => {
+                  if (kind === 'success') success(title, msg);
+                  else error(title, msg);
+                }}
+              />
+            )}
+
+            {currentPage === 'setup' && (
+              <SetupPage
+                activeTab={setupTab}
+                onChangeTab={setSetupTab}
+                semesters={semesters}
+                viewedSemester={viewedSemester}
                 regulationProfiles={regulationProfiles}
-                viewedSemesterId={viewedSemester?.id ?? null}
-                loading={loading}
+                themeChoice={themeChoice}
+                settings={settings}
+                onSelectTheme={handleSelectTheme}
+                onUpdateSettings={handleUpdateSettings}
                 onSelectSemester={(id) => {
                   handleSelectViewedSemester(id);
-                  setCurrentPage('dashboard');
+                  navigateToPage('today');
                 }}
                 onCreateSemester={handleCreateSemester}
                 onUpdateSemester={handleUpdateSemester}
@@ -939,14 +1191,7 @@ const MainApp: React.FC = () => {
                 onArchiveSemester={handleArchiveSemester}
                 onReopenSemester={handleReopenSemester}
                 onDeleteSemester={handleDeleteSemester}
-              />
-            )}
-
-            {currentPage === 'regulations' && (
-              <AcademicRulesPage
-                profiles={regulationProfiles}
-                loading={loading}
-                onRefresh={async () => {
+                onRefreshRegulations={async () => {
                   const [regList, semList] = await Promise.all([
                     api.regulations.list().catch(() => regulationProfiles),
                     api.semesters.list().catch(() => semesters),
@@ -962,131 +1207,6 @@ const MainApp: React.FC = () => {
               />
             )}
 
-            {currentPage === 'subjects' && (
-              <SubjectsPage
-                subjects={subjects}
-                loading={loading}
-                isReadOnly={isViewedReadOnly}
-                onCreateSubject={handleCreateSubject}
-                onUpdateSubject={handleUpdateSubject}
-                onDeleteSubject={handleDeleteSubject}
-                onNavigate={(p) => setCurrentPage(p)}
-              />
-            )}
-
-            {currentPage === 'timetable' && (
-              <TimetablePage
-                sessions={sessions}
-                subjects={subjects}
-                loading={loading}
-                isReadOnly={isViewedReadOnly}
-                onCreateSession={handleCreateSession}
-                onUpdateSession={handleUpdateSession}
-                onDeleteSession={handleDeleteSession}
-              />
-            )}
-
-            {currentPage === 'assignments' && (
-              <AssignmentsPage
-                assignments={assignments}
-                subjects={subjects}
-                loading={loading}
-                isReadOnly={isViewedReadOnly}
-                onCreateAssignment={handleCreateAssignment}
-                onUpdateAssignment={handleUpdateAssignment}
-                onDeleteAssignment={handleDeleteAssignment}
-              />
-            )}
-
-            {currentPage === 'exams' && (
-              <ExamsPage
-                exams={exams}
-                subjects={subjects}
-                loading={loading}
-                isReadOnly={isViewedReadOnly}
-                onCreateExam={handleCreateExam}
-                onUpdateExam={handleUpdateExam}
-                onDeleteExam={handleDeleteExam}
-              />
-            )}
-
-            {currentPage === 'internal-marks' && (
-              <InternalMarksPage
-                semester={viewedSemester}
-                subjects={subjects}
-                exams={exams}
-                assignments={assignments}
-                assessments={internalAssessments}
-                breakdowns={internalBreakdowns}
-                loading={loading}
-                isReadOnly={isViewedReadOnly}
-                onRefresh={() => loadSemesterScopedData(viewedSemester?.id ?? null)}
-                onNotify={(kind, title, msg) => {
-                  if (kind === 'success') success(title, msg);
-                  else if (kind === 'error') error(title, msg);
-                  else info(title, msg);
-                }}
-              />
-            )}
-
-            {currentPage === 'performance' && (
-              <PerformancePage
-                semester={viewedSemester}
-                subjects={subjects}
-                summary={performanceSummary}
-                record={academicRecord}
-                results={subjectResults}
-                loading={loading}
-                isReadOnly={isViewedReadOnly}
-                onRefresh={async () => {
-                  await refreshAllData(viewedSemester?.id ?? null);
-                }}
-                onNotify={(kind, title, msg) => {
-                  if (kind === 'success') success(title, msg);
-                  else if (kind === 'error') error(title, msg);
-                  else info(title, msg);
-                }}
-              />
-            )}
-
-            {currentPage === 'attendance' && (
-              <AttendancePage
-                summary={attendanceSummary}
-                records={attendanceRecords}
-                subjects={subjects}
-                loading={loading}
-                isReadOnly={isViewedReadOnly}
-                viewedSemesterId={viewedSemester?.id ?? null}
-                onUpdatePolicy={async (policy) => {
-                  await handleUpdateSettings({ attendance_excused_policy: policy });
-                  success('Attendance Policy Updated', `Excused absences now: ${policy === 'count_as_attended' ? 'Count as present' : 'Excluded'}.`);
-                }}
-                onRecordAttendance={handleRecordAttendance}
-                onUpdateAttendance={handleUpdateAttendance}
-                onDeleteAttendance={handleDeleteAttendance}
-              />
-            )}
-
-            {currentPage === 'notes' && (
-              <NotesPage
-                notes={notes}
-                subjects={subjects}
-                loading={loading}
-                isReadOnly={isViewedReadOnly}
-                onCreateNote={handleCreateNote}
-                onUpdateNote={handleUpdateNote}
-                onDeleteNote={handleDeleteNote}
-              />
-            )}
-
-            {currentPage === 'analytics' && (
-              <AnalyticsPage
-                semesters={semesters}
-                subjects={subjects}
-                viewedSemesterId={viewedSemester?.id ?? null}
-              />
-            )}
-
             {currentPage === 'settings' && (
               <SettingsPage
                 settings={settings}
@@ -1095,25 +1215,9 @@ const MainApp: React.FC = () => {
                 viewedSemesterId={viewedSemester?.id ?? null}
                 activeSection={settingsSection}
                 playfulMessagesEnabled={playfulMessagesEnabled}
-                previousPageLabel={
-                  ({
-                    dashboard: 'Dashboard',
-                    calendar: 'Calendar',
-                    subjects: 'Subjects',
-                    timetable: 'Timetable',
-                    assignments: 'Assignments',
-                    exams: 'Examinations',
-                    'internal-marks': 'Internal Marks',
-                    performance: 'Performance',
-                    analytics: 'Analytics',
-                    attendance: 'Attendance',
-                    notes: 'Notes',
-                    semesters: 'Semesters',
-                    regulations: 'Academic Rules',
-                  } as Record<string, string>)[previousPage] || 'Workspace'
-                }
+                previousPageLabel="Today"
                 onSelectSection={(sec) => setSettingsSection(sec)}
-                onBack={() => setCurrentPage(previousPage || 'dashboard')}
+                onBack={() => navigateToPage(previousPage || 'today')}
                 onToggleTheme={handleToggleTheme}
                 onTogglePlayfulMessages={handleTogglePlayfulMessages}
                 onUpdateSettings={handleUpdateSettings}
@@ -1124,14 +1228,28 @@ const MainApp: React.FC = () => {
             )}
             </Suspense>
           </PageTransition>
+          </div>
         </main>
       </div>
+
+      {/* Global Quick Add Drawer */}
+      <QuickAddDrawer
+        kind={quickDrawerKind}
+        subjects={subjects}
+        onClose={() => setQuickDrawerKind(null)}
+        onCreateSubject={handleCreateSubject}
+        onCreateAssignment={handleCreateAssignment}
+        onCreateExam={handleCreateExam}
+        onCreateNote={handleCreateNote}
+        onCreateSession={handleCreateSession}
+        onCreateAttendance={handleRecordAttendance}
+      />
 
       {/* Global Command Palette (Ctrl+K) */}
       <CommandPalette
         isOpen={isCommandPaletteOpen}
         onClose={() => setIsCommandPaletteOpen(false)}
-        onNavigate={(page) => setCurrentPage(page)}
+        onNavigate={(page) => navigateToPage(page)}
         viewedSemesterId={viewedSemester?.id ?? null}
         onSelectSemester={handleSelectViewedSemester}
         semesters={semesters}

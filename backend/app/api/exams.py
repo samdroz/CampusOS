@@ -1,3 +1,4 @@
+import json
 from fastapi import APIRouter, Depends, HTTPException, status, Query
 from sqlalchemy.orm import Session
 from datetime import datetime
@@ -21,6 +22,13 @@ def exam_to_out(e: Exam, today_date) -> ExamOut:
     is_past = days_diff < 0
     is_imminent = (0 <= days_diff <= 3)
 
+    parsed_topics = None
+    if getattr(e, "topics_json", None):
+        try:
+            parsed_topics = json.loads(e.topics_json)
+        except Exception:
+            parsed_topics = None
+
     return ExamOut(
         id=e.id,
         subject_id=e.subject_id,
@@ -32,6 +40,7 @@ def exam_to_out(e: Exam, today_date) -> ExamOut:
         location=e.location,
         weight=e.weight,
         notes=e.notes,
+        topics=parsed_topics,
         created_at=e.created_at,
         subject_name=e.subject.name if e.subject else None,
         subject_code=e.subject.code if e.subject else None,
@@ -85,6 +94,7 @@ def create_exam(data: ExamCreate, db: Session = Depends(get_db)):
         location=data.location,
         weight=data.weight,
         notes=data.notes,
+        topics_json=json.dumps([t.model_dump() for t in data.topics]) if data.topics is not None else None,
     )
     db.add(exam)
     db.commit()
@@ -137,6 +147,8 @@ def update_exam(exam_id: int, data: ExamUpdate, db: Session = Depends(get_db)):
         exam.weight = data.weight
     if data.notes is not None:
         exam.notes = data.notes
+    if "topics" in data.model_fields_set:
+        exam.topics_json = json.dumps([t.model_dump() for t in data.topics]) if data.topics is not None else None
 
     db.commit()
     db.refresh(exam)

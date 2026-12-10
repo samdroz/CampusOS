@@ -64,6 +64,8 @@ export interface Subject {
   semester_id: number;
   name: string;
   code: string;
+  short_name?: string | null;
+  subject_type?: 'theory' | 'lab' | string;
   description?: string | null;
   color: string;
   instructor?: string | null;
@@ -90,6 +92,24 @@ export interface ClassSession {
   subject_color?: string | null;
 }
 
+export interface PeriodTiming {
+  id?: number;
+  label: string;
+  start_time: string;
+  end_time: string;
+  kind: 'class' | 'break';
+  sort_order: number;
+}
+
+export interface SemesterMilestone {
+  id: number;
+  semester_id: number;
+  title: string;
+  target_date?: string | null;
+  is_completed: boolean;
+  sort_order: number;
+}
+
 export type Priority = 'low' | 'medium' | 'high' | 'urgent';
 export type AssignmentStatus = 'todo' | 'in_progress' | 'completed';
 
@@ -111,6 +131,11 @@ export interface Assignment {
   is_overdue: boolean;
 }
 
+export interface ExamTopicItem {
+  text: string;
+  done: boolean;
+}
+
 export interface Exam {
   id: number;
   subject_id: number;
@@ -122,6 +147,7 @@ export interface Exam {
   location?: string | null;
   weight?: number | null;
   notes?: string | null;
+  topics?: ExamTopicItem[] | null;
   created_at: string;
   subject_name?: string | null;
   subject_code?: string | null;
@@ -145,6 +171,24 @@ export interface AttendanceRecord {
   subject_name?: string | null;
   subject_code?: string | null;
   subject_color?: string | null;
+}
+
+export interface PeriodTiming {
+  id?: number;
+  label: string;
+  start_time: string;
+  end_time: string;
+  kind: 'class' | 'break';
+  sort_order: number;
+}
+
+export interface SemesterMilestone {
+  id: number;
+  semester_id: number;
+  title: string;
+  target_date?: string | null;
+  is_completed: boolean;
+  sort_order: number;
 }
 
 export interface SubjectAttendanceStats {
@@ -277,12 +321,31 @@ export interface Note {
   title: string;
   content: string;
   tags?: string | null;
+  color?: 'yellow' | 'blue' | 'green' | null;
   is_pinned: boolean;
   created_at: string;
   updated_at: string;
   subject_name?: string | null;
   subject_code?: string | null;
   subject_color?: string | null;
+}
+
+export interface PeriodTiming {
+  id?: number;
+  label: string;
+  start_time: string;
+  end_time: string;
+  kind: 'class' | 'break';
+  sort_order: number;
+}
+
+export interface SemesterMilestone {
+  id: number;
+  semester_id: number;
+  title: string;
+  target_date?: string | null;
+  is_completed: boolean;
+  sort_order: number;
 }
 
 export interface SettingsMap {

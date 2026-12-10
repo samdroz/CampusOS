@@ -120,6 +120,8 @@ class SemesterDeleteRequest(BaseModel):
 class SubjectBase(BaseModel):
     name: str = Field(..., min_length=1, max_length=120)
     code: str = Field(..., min_length=1, max_length=30)
+    short_name: Optional[str] = Field(None, max_length=24)
+    subject_type: str = Field(default="theory", pattern=r"^(theory|lab)$")
     description: Optional[str] = None
     color: str = Field(default="#6366F1")
     instructor: Optional[str] = None
@@ -177,6 +179,8 @@ class SubjectUpdate(BaseModel):
     semester_id: Optional[int] = None  # Accepted only to reject cross-semester reassignment explicitly
     name: Optional[str] = Field(None, min_length=1, max_length=120)
     code: Optional[str] = Field(None, min_length=1, max_length=30)
+    short_name: Optional[str] = Field(None, max_length=24)
+    subject_type: Optional[str] = Field(None, pattern=r"^(theory|lab)$")
     description: Optional[str] = None
     color: Optional[str] = None
     instructor: Optional[str] = None
@@ -229,6 +233,8 @@ class SubjectOut(BaseModel):
     semester_id: int
     name: str
     code: str
+    short_name: Optional[str] = None
+    subject_type: str = "theory"
     description: Optional[str] = None
     color: str
     instructor: Optional[str] = None
@@ -347,6 +353,11 @@ class AssignmentOut(AssignmentBase):
 
 
 # ===================== EXAM SCHEMAS =====================
+class ExamTopicItem(BaseModel):
+    text: str = Field(..., min_length=1, max_length=240)
+    done: bool = False
+
+
 class ExamBase(BaseModel):
     subject_id: int
     title: str = Field(..., min_length=1, max_length=200)
@@ -356,6 +367,7 @@ class ExamBase(BaseModel):
     location: Optional[str] = None
     weight: Optional[float] = Field(None, ge=0, le=100)
     notes: Optional[str] = None
+    topics: Optional[List[ExamTopicItem]] = None
 
     @field_validator("exam_date")
     @classmethod
@@ -397,6 +409,7 @@ class ExamUpdate(BaseModel):
     location: Optional[str] = None
     weight: Optional[float] = Field(None, ge=0, le=100)
     notes: Optional[str] = None
+    topics: Optional[List[ExamTopicItem]] = None
 
     @field_validator("exam_date")
     @classmethod
@@ -543,6 +556,7 @@ class NoteBase(BaseModel):
     title: str = Field(..., min_length=1, max_length=255)
     content: str = Field(..., min_length=1)
     tags: Optional[str] = None
+    color: Optional[str] = Field(None, pattern=r"^(yellow|blue|green)$")
     is_pinned: bool = False
 
     @field_validator("title")
@@ -563,6 +577,7 @@ class NoteUpdate(BaseModel):
     title: Optional[str] = Field(None, min_length=1, max_length=255)
     content: Optional[str] = None
     tags: Optional[str] = None
+    color: Optional[str] = Field(None, pattern=r"^(yellow|blue|green)$")
     is_pinned: Optional[bool] = None
 
 
@@ -768,3 +783,43 @@ class SearchResult(BaseModel):
     semester_id: Optional[int] = None
     all_semesters: bool = False
     results: List[SearchItem]
+
+
+class PeriodTimingItem(BaseModel):
+    id: Optional[int] = None
+    label: str = Field(..., min_length=1, max_length=60)
+    start_time: str = Field(..., pattern=r"^([01]\d|2[0-3]):[0-5]\d$")
+    end_time: str = Field(..., pattern=r"^([01]\d|2[0-3]):[0-5]\d$")
+    kind: str = Field(default="class", pattern=r"^(class|break)$")
+    sort_order: int = 0
+
+    model_config = ConfigDict(from_attributes=True)
+
+
+class PeriodTimingsUpdate(BaseModel):
+    timings: List[PeriodTimingItem]
+
+
+class SemesterMilestoneCreate(BaseModel):
+    title: str = Field(..., min_length=1, max_length=120)
+    target_date: Optional[str] = None
+    is_completed: bool = False
+    sort_order: int = 0
+
+
+class SemesterMilestoneUpdate(BaseModel):
+    title: Optional[str] = Field(None, min_length=1, max_length=120)
+    target_date: Optional[str] = None
+    is_completed: Optional[bool] = None
+    sort_order: Optional[int] = None
+
+
+class SemesterMilestoneOut(BaseModel):
+    id: int
+    semester_id: int
+    title: str
+    target_date: Optional[str] = None
+    is_completed: bool
+    sort_order: int
+
+    model_config = ConfigDict(from_attributes=True)
