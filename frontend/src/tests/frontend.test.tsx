@@ -457,17 +457,20 @@ describe('Frontend Business Logic & Validation Test Suite', () => {
         </ToastProvider>
       );
 
-      // Verify Student Profile loads first
-      expect(screen.getByText('Student Profile')).toBeDefined();
+      // Verify Student profile loads first
+      expect(screen.getByText('Student profile')).toBeDefined();
 
-      // Switch to Appearance section and verify miniature theme previews
+      // Switch to Appearance section and verify 3 theme previews
       fireEvent.click(screen.getByRole('tab', { name: /Appearance/i }));
-      expect(screen.getByText('Dark Theme')).toBeDefined();
-      expect(screen.getByText('Light Theme')).toBeDefined();
+      expect(screen.getByText('Light')).toBeDefined();
+      expect(screen.getByText('Dark')).toBeDefined();
+      expect(screen.getByText('System')).toBeDefined();
 
-      // Switch to Preferences section and verify attendance threshold & playful toggle
+      // Switch to Preferences section and verify workspace preferences (no duplicate academic threshold)
       fireEvent.click(screen.getByRole('tab', { name: /Preferences/i }));
-      expect(screen.getByText('Default Attendance Threshold')).toBeDefined();
+      expect(screen.getByText('Week Starts On')).toBeDefined();
+      expect(screen.getByText('Playful Messages')).toBeDefined();
+      expect(screen.queryByText('Default Attendance Threshold')).toBeNull();
 
       // Switch to Backup & Recovery section
       fireEvent.click(screen.getByRole('tab', { name: /Backup & Recovery/i }));

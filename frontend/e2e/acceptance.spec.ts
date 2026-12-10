@@ -20,9 +20,14 @@ test.describe.serial('CampusOS v1.2.0 — End-to-End Acceptance Suite', () => {
     const html = page.locator('html');
     await expect(html).toHaveAttribute('data-theme', 'light');
 
-    // Switch to Dark and back to Light in Setup -> Appearance
-    await page.getByRole('complementary').getByRole('button', { name: /Setup/i }).click();
-    await page.getByRole('tab', { name: 'Appearance' }).click();
+    // Switch to Dark and back to Light in Settings -> Appearance via Profile Menu
+    await page.getByTitle('Open profile & settings').click();
+    await page.getByRole('menuitem', { name: /Appearance/i }).click();
+    await expect(page.getByRole('heading', { name: 'Settings' })).toBeVisible();
+    // Verify Today is NOT highlighted while Settings is active
+    const todayNavBtn = page.getByRole('complementary').getByRole('button', { name: /Today/i });
+    await expect(todayNavBtn).not.toHaveClass(/bg-\[var\(--primary\)\]/);
+
     await page.getByRole('button', { name: /Dark/i }).first().click();
     await expect(html).toHaveAttribute('data-theme', 'dark');
     await page.getByRole('button', { name: /Light/i }).first().click();
@@ -166,10 +171,27 @@ test.describe.serial('CampusOS v1.2.0 — End-to-End Acceptance Suite', () => {
     await expect(page.locator('div.fixed.inset-0.z-50').getByText('Artificial Intelligence').first()).toBeVisible();
     await page.keyboard.press('Escape');
 
+    // Profile Dock -> Change Profile Picture -> Initials, Upload Photo & Built-in Avatar screenshots
+    await page.getByTitle('Open profile & settings').click();
+    await page.screenshot({ path: `${SHOT_DIR}/profile_dropdown_light.png` });
+    await page.getByRole('menuitem', { name: /Change Profile Picture/i }).click();
+    await page.getByRole('tab', { name: 'Initials' }).click();
+    await page.screenshot({ path: `${SHOT_DIR}/avatar_initials_light.png` });
+    await page.getByRole('tab', { name: 'Upload Photo' }).click();
+    await page.screenshot({ path: `${SHOT_DIR}/avatar_upload_light.png` });
+    await page.getByRole('tab', { name: 'Built-in Avatars' }).click();
+    await page.getByRole('button', { name: /Astronaut/i }).click();
+    await page.screenshot({ path: `${SHOT_DIR}/avatar_builtin_light.png` });
+    await page.getByRole('button', { name: /Use This/i }).click();
+
+    // Reload and verify built-in avatar persisted
+    await page.reload();
+    await expect(page.locator('img[src="/avatars/astronaut.png"]').first()).toBeVisible();
+
     // Profile Dock -> Backup & Recovery -> SQLite Snapshot -> About CampusOS
     await page.getByTitle('Open profile & settings').click();
     await page.getByRole('menuitem', { name: /Backup & Recovery/i }).click();
-    await expect(page.getByRole('heading', { name: 'Data Management & Persistence' })).toBeVisible();
+    await expect(page.getByText('Data Management & Persistence')).toBeVisible();
     await page.getByRole('button', { name: /Create SQLite Snapshot/i }).click();
     await expect(page.getByText(/Snapshot Verified/i)).toBeVisible();
 
@@ -177,21 +199,31 @@ test.describe.serial('CampusOS v1.2.0 — End-to-End Acceptance Suite', () => {
     await expect(page.getByText('v1.2.0').first()).toBeVisible();
     await expect(page.getByText(/Design & Experience Update/i)).toBeVisible();
 
-    // Light & Dark desktop screenshots + responsive overflow verification (1440, 1024, 768, 390)
+    // Light & Dark desktop screenshots + responsive overflow verification (1920, 1440, 1366, 768, 390)
     await page.getByRole('complementary').getByRole('button', { name: /Today/i }).click();
-    await page.setViewportSize({ width: 1440, height: 900 });
-    await page.screenshot({ path: `${SHOT_DIR}/today_light_1440.png` });
+    await page.setViewportSize({ width: 1920, height: 1080 });
+    await page.waitForTimeout(200);
+    await page.screenshot({ path: `${SHOT_DIR}/today_light_1920.png` });
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
 
-    await page.getByRole('complementary').getByRole('button', { name: /Setup/i }).click();
-    await page.getByRole('tab', { name: 'Appearance' }).click();
+    await page.getByTitle('Open profile & settings').click();
+    await page.getByRole('menuitem', { name: /Appearance/i }).click();
     await page.getByRole('button', { name: /Dark/i }).first().click();
+    await page.waitForTimeout(150);
+    await page.screenshot({ path: `${SHOT_DIR}/settings_appearance_dark_1920.png` });
     await page.getByRole('complementary').getByRole('button', { name: /Today/i }).click();
-    await page.screenshot({ path: `${SHOT_DIR}/today_dark_1440.png` });
+    await page.waitForTimeout(200);
+    await page.screenshot({ path: `${SHOT_DIR}/today_dark_1920.png` });
 
-    for (const width of [1024, 768, 390]) {
-      await page.setViewportSize({ width, height: 844 });
-      await page.screenshot({ path: `${SHOT_DIR}/today_dark_${width}.png` });
+    for (const vp of [
+      { width: 1440, height: 900 },
+      { width: 1366, height: 768 },
+      { width: 768, height: 1024 },
+      { width: 390, height: 844 },
+    ]) {
+      await page.setViewportSize(vp);
+      await page.waitForTimeout(150);
+      await page.screenshot({ path: `${SHOT_DIR}/today_dark_${vp.width}.png` });
       const noOverflow = await page.evaluate(
         () => document.documentElement.scrollWidth <= document.documentElement.clientWidth
       );

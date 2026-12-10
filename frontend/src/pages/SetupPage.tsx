@@ -1,9 +1,11 @@
-import React, { useMemo, useState } from 'react';
-import { Check, Plus } from 'lucide-react';
+import React, { useMemo, useState, useEffect } from 'react';
+import { Check, Plus, Trash2, Clock, Flag } from 'lucide-react';
 import {
   AcademicRegulationProfile,
+  PeriodTiming,
   Semester,
   SemesterCreatePayload,
+  SemesterMilestone,
   SemesterUpdatePayload,
   SettingsMap,
 } from '../types';
@@ -19,8 +21,7 @@ import {
 import { ConfirmModal } from '../components/ConfirmModal';
 import { AcademicRulesPage } from './AcademicRulesPage';
 
-export type SetupTab = 'semesters' | 'rules' | 'appearance';
-export type ThemeChoice = 'light' | 'dark' | 'system';
+export type SetupTab = 'semesters' | 'rules' | 'schedule';
 
 interface SetupPageProps {
   activeTab: SetupTab;
@@ -28,9 +29,13 @@ interface SetupPageProps {
   semesters: Semester[];
   viewedSemester: Semester | null;
   regulationProfiles: AcademicRegulationProfile[];
-  themeChoice: ThemeChoice;
   settings: SettingsMap;
-  onSelectTheme: (theme: ThemeChoice) => void;
+  periodTimings?: PeriodTiming[];
+  milestones?: SemesterMilestone[];
+  onSaveTimings?: (timings: PeriodTiming[]) => Promise<void>;
+  onAddMilestone?: (title: string, targetDate?: string) => Promise<void>;
+  onToggleMilestone?: (milestone: SemesterMilestone) => Promise<void>;
+  onDeleteMilestone?: (id: number) => Promise<void>;
   onUpdateSettings: (updates: Partial<SettingsMap>) => Promise<void>;
   onSelectSemester: (semesterId: number) => void;
   onCreateSemester: (payload: SemesterCreatePayload) => Promise<void>;
@@ -43,102 +48,19 @@ interface SetupPageProps {
   onNotify: (kind: 'success' | 'error' | 'info', title: string, msg?: string) => void;
 }
 
-const ThemePreviewCard: React.FC<{
-  mode: ThemeChoice;
-  label: string;
-  desc: string;
-  selected: boolean;
-  onSelect: () => void;
-}> = ({ mode, label, desc, selected, onSelect }) => {
-  const isDark = mode === 'dark';
-  const isSystem = mode === 'system';
-
-  return (
-    <button
-      type="button"
-      onClick={onSelect}
-      aria-pressed={selected}
-      className={`text-left rounded-[22px] p-5 border transition-colors flex flex-col justify-between gap-4 ${
-        selected
-          ? 'border-[var(--primary)] bg-[var(--primary-bg)]/45 ring-2 ring-[var(--primary-tint)]'
-          : 'border-[var(--border)] bg-[var(--surface)] hover:border-[var(--border-strong)]'
-      }`}
-    >
-      {/* Mini Interface Frame */}
-      <div
-        aria-hidden="true"
-        className={`w-full h-28 rounded-[14px] border overflow-hidden flex ${
-          isDark
-            ? 'bg-[#14151C] border-[#2B2E3D]'
-            : isSystem
-            ? 'bg-gradient-to-r from-[#F6F1E7] via-[#F6F1E7] to-[#14151C] border-[var(--border-strong)]'
-            : 'bg-[#F6F1E7] border-[#E8E0CF]'
-        }`}
-      >
-        <div
-          className={`w-12 border-r p-2 flex flex-col gap-1.5 ${
-            isDark ? 'bg-[#1D1F2A] border-[#2B2E3D]' : 'bg-[#FFFFFF] border-[#E8E0CF]'
-          }`}
-        >
-          <div className="w-4 h-4 rounded-[6px] bg-[#E8A33D]" />
-          <div
-            className={`h-2.5 rounded-full ${isDark ? 'bg-[#8E9BFF]' : 'bg-[#2F3A8F]'}`}
-          />
-          <div className={`h-2 rounded-full opacity-40 ${isDark ? 'bg-[#A5A4AE]' : 'bg-[#5B5A63]'}`} />
-          <div className={`h-2 rounded-full opacity-40 ${isDark ? 'bg-[#A5A4AE]' : 'bg-[#5B5A63]'}`} />
-        </div>
-        <div className="flex-1 p-2.5 flex flex-col justify-between">
-          <div
-            className={`rounded-[10px] border p-2 ${
-              isDark ? 'bg-[#1D1F2A] border-[#2B2E3D]' : 'bg-[#FFFFFF] border-[#E8E0CF]'
-            }`}
-          >
-            <div className={`h-2 w-16 rounded-full ${isDark ? 'bg-[#F2EFE8]' : 'bg-[#1C1B22]'}`} />
-            <div
-              className={`h-1.5 w-24 rounded-full mt-1.5 opacity-60 ${
-                isDark ? 'bg-[#A5A4AE]' : 'bg-[#5B5A63]'
-              }`}
-            />
-          </div>
-          <div className="grid grid-cols-2 gap-1.5">
-            <div
-              className={`h-7 rounded-[10px] border ${
-                isDark ? 'bg-[#1D1F2A] border-[#2B2E3D]' : 'bg-[#FFFFFF] border-[#E8E0CF]'
-              }`}
-            />
-            <div
-              className={`h-7 rounded-[10px] border ${
-                isDark ? 'bg-[#1D1F2A] border-[#2B2E3D]' : 'bg-[#FFFFFF] border-[#E8E0CF]'
-              }`}
-            />
-          </div>
-        </div>
-      </div>
-
-      <div className="flex items-center justify-between gap-2">
-        <div>
-          <div className="text-[15px] font-semibold text-[var(--ink)]">{label}</div>
-          <div className="text-[13px] text-[var(--muted)]">{desc}</div>
-        </div>
-        {selected && (
-          <span className="w-6 h-6 rounded-full bg-[var(--primary)] text-[var(--primary-ink)] flex items-center justify-center shrink-0">
-            <Check className="w-3.5 h-3.5" strokeWidth={2.5} />
-          </span>
-        )}
-      </div>
-    </button>
-  );
-};
-
 export const SetupPage: React.FC<SetupPageProps> = ({
   activeTab,
   onChangeTab,
   semesters,
   viewedSemester,
   regulationProfiles,
-  themeChoice,
   settings,
-  onSelectTheme,
+  periodTimings = [],
+  milestones = [],
+  onSaveTimings,
+  onAddMilestone,
+  onToggleMilestone,
+  onDeleteMilestone,
   onUpdateSettings,
   onSelectSemester,
   onCreateSemester,
@@ -150,6 +72,15 @@ export const SetupPage: React.FC<SetupPageProps> = ({
   onRefreshRegulations,
   onNotify,
 }) => {
+  const [timingsDraft, setTimingsDraft] = useState<PeriodTiming[]>(periodTimings);
+  const [savingTimings, setSavingTimings] = useState(false);
+  const [newMilestoneTitle, setNewMilestoneTitle] = useState('');
+  const [newMilestoneDate, setNewMilestoneDate] = useState('');
+  const [savingMilestone, setSavingMilestone] = useState(false);
+
+  useEffect(() => {
+    setTimingsDraft(periodTimings);
+  }, [periodTimings]);
   const activeSem = semesters.find((s) => s.is_current) || viewedSemester || semesters[0] || null;
   const otherSems = semesters.filter((s) => !activeSem || s.id !== activeSem.id);
 
@@ -209,7 +140,7 @@ export const SetupPage: React.FC<SetupPageProps> = ({
           tabs={[
             { id: 'semesters', label: 'Semesters' },
             { id: 'rules', label: 'Rules' },
-            { id: 'appearance', label: 'Appearance' },
+            { id: 'schedule', label: 'Timings & Milestones' },
           ]}
           activeId={activeTab}
           onChange={onChangeTab}
@@ -458,61 +389,224 @@ export const SetupPage: React.FC<SetupPageProps> = ({
         </div>
       )}
 
-      {/* TAB 3: APPEARANCE */}
-      {activeTab === 'appearance' && (
-        <div className="space-y-6">
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
-            <ThemePreviewCard
-              mode="light"
-              label="Light"
-              desc="Warm paper default for daytime study"
-              selected={themeChoice === 'light'}
-              onSelect={() => onSelectTheme('light')}
-            />
-            <ThemePreviewCard
-              mode="dark"
-              label="Dark"
-              desc="Deep slate surfaces for night focus"
-              selected={themeChoice === 'dark'}
-              onSelect={() => onSelectTheme('dark')}
-            />
-            <ThemePreviewCard
-              mode="system"
-              label="System"
-              desc="Matches your Windows appearance"
-              selected={themeChoice === 'system'}
-              onSelect={() => onSelectTheme('system')}
-            />
-          </div>
+      {/* TAB 3: TIMINGS & MILESTONES */}
+      {activeTab === 'schedule' && (
+        <div className="grid grid-cols-1 xl:grid-cols-2 gap-6 items-start">
+          <Card
+            title="Period timings"
+            headerRight={
+              onSaveTimings ? (
+                <Button
+                  size="compact"
+                  disabled={savingTimings}
+                  onClick={async () => {
+                    setSavingTimings(true);
+                    try {
+                      await onSaveTimings(timingsDraft);
+                      onNotify('success', 'Timings saved', 'Daily period slots updated.');
+                    } finally {
+                      setSavingTimings(false);
+                    }
+                  }}
+                >
+                  {savingTimings ? 'Saving...' : 'Save timings'}
+                </Button>
+              ) : undefined
+            }
+          >
+            <div className="space-y-3">
+              <p className="text-[13px] text-[var(--muted)]">
+                Configure your daily class periods and breaks used across Today and Classes.
+              </p>
+              {timingsDraft.map((row, idx) => (
+                <div
+                  key={idx}
+                  className="grid grid-cols-[1fr_92px_92px_96px_36px] gap-2 items-center"
+                >
+                  <input
+                    type="text"
+                    value={row.label}
+                    aria-label="Period label"
+                    onChange={(e) =>
+                      setTimingsDraft((prev) =>
+                        prev.map((x, i) => (i === idx ? { ...x, label: e.target.value } : x))
+                      )
+                    }
+                    className="px-3 text-[13px] app-input"
+                  />
+                  <input
+                    type="time"
+                    value={row.start_time}
+                    aria-label="Start time"
+                    onChange={(e) =>
+                      setTimingsDraft((prev) =>
+                        prev.map((x, i) => (i === idx ? { ...x, start_time: e.target.value } : x))
+                      )
+                    }
+                    className="px-2 text-[13px] app-input"
+                  />
+                  <input
+                    type="time"
+                    value={row.end_time}
+                    aria-label="End time"
+                    onChange={(e) =>
+                      setTimingsDraft((prev) =>
+                        prev.map((x, i) => (i === idx ? { ...x, end_time: e.target.value } : x))
+                      )
+                    }
+                    className="px-2 text-[13px] app-input"
+                  />
+                  <select
+                    value={row.kind}
+                    aria-label="Slot kind"
+                    onChange={(e) =>
+                      setTimingsDraft((prev) =>
+                        prev.map((x, i) =>
+                          i === idx
+                            ? { ...x, kind: e.target.value as 'class' | 'break' }
+                            : x
+                        )
+                      )
+                    }
+                    className="px-2 text-[13px] app-input"
+                  >
+                    <option value="class">Class</option>
+                    <option value="break">Break</option>
+                  </select>
+                  <button
+                    type="button"
+                    aria-label="Remove slot"
+                    onClick={() =>
+                      setTimingsDraft((prev) => prev.filter((_, i) => i !== idx))
+                    }
+                    className="w-9 h-9 rounded-[12px] flex items-center justify-center text-[var(--muted)] hover:text-[var(--risk)] hover:bg-[var(--risk-bg)] transition-colors"
+                  >
+                    <Trash2 className="w-4 h-4" />
+                  </button>
+                </div>
+              ))}
+              <Button
+                variant="secondary"
+                size="compact"
+                onClick={() =>
+                  setTimingsDraft((prev) => [
+                    ...prev,
+                    {
+                      label: `P${prev.length + 1}`,
+                      start_time: '09:00',
+                      end_time: '09:50',
+                      kind: 'class',
+                      sort_order: prev.length,
+                    },
+                  ])
+                }
+              >
+                <Clock className="w-4 h-4" />
+                <span>Add period slot</span>
+              </Button>
+            </div>
+          </Card>
 
-          <Card title="Workspace preferences">
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <div>
-                <label className="block text-[13px] font-semibold text-[var(--ink-2)] mb-1.5">
-                  Week starts on
-                </label>
-                <select
-                  value={settings.week_start || 'monday'}
-                  onChange={(e) => onUpdateSettings({ week_start: e.target.value })}
-                  className="w-full px-3.5 text-[14px] app-input"
+          <Card title="Semester milestones">
+            <div className="space-y-4">
+              <p className="text-[13px] text-[var(--muted)]">
+                Track key academic dates for {viewedSemester?.name || 'the current semester'}.
+              </p>
+
+              {onAddMilestone && (
+                <form
+                  onSubmit={async (e) => {
+                    e.preventDefault();
+                    if (!newMilestoneTitle.trim()) return;
+                    setSavingMilestone(true);
+                    try {
+                      await onAddMilestone(
+                        newMilestoneTitle.trim(),
+                        newMilestoneDate || undefined
+                      );
+                      setNewMilestoneTitle('');
+                      setNewMilestoneDate('');
+                    } finally {
+                      setSavingMilestone(false);
+                    }
+                  }}
+                  className="flex flex-wrap gap-2"
                 >
-                  <option value="monday">Monday</option>
-                  <option value="sunday">Sunday</option>
-                </select>
-              </div>
-              <div>
-                <label className="block text-[13px] font-semibold text-[var(--ink-2)] mb-1.5">
-                  Playful dashboard messages
-                </label>
-                <select
-                  value={settings.playful_messages || 'true'}
-                  onChange={(e) => onUpdateSettings({ playful_messages: e.target.value })}
-                  className="w-full px-3.5 text-[14px] app-input"
-                >
-                  <option value="true">Enabled</option>
-                  <option value="false">Off</option>
-                </select>
-              </div>
+                  <input
+                    type="text"
+                    required
+                    value={newMilestoneTitle}
+                    onChange={(e) => setNewMilestoneTitle(e.target.value)}
+                    placeholder="e.g. Internal 1, Model Exam"
+                    className="flex-1 min-w-[160px] px-3.5 text-[13px] app-input"
+                  />
+                  <input
+                    type="date"
+                    value={newMilestoneDate}
+                    onChange={(e) => setNewMilestoneDate(e.target.value)}
+                    className="px-3 text-[13px] app-input"
+                  />
+                  <Button type="submit" size="compact" disabled={savingMilestone}>
+                    <Flag className="w-3.5 h-3.5" />
+                    <span>{savingMilestone ? 'Adding...' : 'Add'}</span>
+                  </Button>
+                </form>
+              )}
+
+              {milestones.length === 0 ? (
+                <EmptyNotice message="No milestones added for this semester yet." />
+              ) : (
+                <div className="space-y-2">
+                  {milestones.map((m) => (
+                    <div
+                      key={m.id}
+                      className="flex items-center justify-between gap-3 px-3.5 py-2.5 rounded-[14px] bg-[var(--surface-soft)] border border-[var(--border)]"
+                    >
+                      <button
+                        type="button"
+                        onClick={() => onToggleMilestone?.(m)}
+                        className="flex items-center gap-2.5 min-w-0 text-left"
+                      >
+                        <span
+                          className={`w-5 h-5 rounded-full border-2 flex items-center justify-center shrink-0 ${
+                            m.is_completed
+                              ? 'bg-[var(--good)] border-[var(--good)] text-white'
+                              : 'border-[var(--border-strong)] bg-[var(--surface)]'
+                          }`}
+                        >
+                          {m.is_completed && <Check className="w-3 h-3" strokeWidth={2.5} />}
+                        </span>
+                        <span
+                          className={`text-[14px] font-medium truncate ${
+                            m.is_completed
+                              ? 'line-through text-[var(--muted)]'
+                              : 'text-[var(--ink)]'
+                          }`}
+                        >
+                          {m.title}
+                        </span>
+                      </button>
+                      <div className="flex items-center gap-2 shrink-0">
+                        {m.target_date && (
+                          <span className="text-[12px] text-[var(--muted)] tabular-nums">
+                            {m.target_date}
+                          </span>
+                        )}
+                        {onDeleteMilestone && (
+                          <button
+                            type="button"
+                            aria-label={`Delete ${m.title}`}
+                            onClick={() => onDeleteMilestone(m.id)}
+                            className="p-1.5 rounded-[10px] text-[var(--muted)] hover:text-[var(--risk)] hover:bg-[var(--risk-bg)] transition-colors"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
             </div>
           </Card>
         </div>

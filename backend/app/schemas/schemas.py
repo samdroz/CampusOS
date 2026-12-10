@@ -624,6 +624,11 @@ class StudentProfileBase(BaseModel):
     attendance_target: float = Field(default=75.0, ge=1.0, le=100.0)
     onboarding_completed: bool = False
 
+    avatar_mode: str = Field(default="initials", pattern="^(initials|builtin|upload)$")
+    avatar_id: Optional[str] = Field(None, max_length=80)
+    avatar_initials_color: str = Field(default="#2F3A8F", max_length=20)
+    avatar_image_data: Optional[str] = None
+
 
 class StudentProfileCreate(StudentProfileBase):
     full_name: str = Field(..., min_length=1, max_length=120)
@@ -655,6 +660,11 @@ class StudentProfileUpdate(BaseModel):
 
     attendance_target: Optional[float] = Field(None, ge=1.0, le=100.0)
     onboarding_completed: Optional[bool] = None
+
+    avatar_mode: Optional[str] = Field(None, pattern="^(initials|builtin|upload)$")
+    avatar_id: Optional[str] = Field(None, max_length=80)
+    avatar_initials_color: Optional[str] = Field(None, max_length=20)
+    avatar_image_data: Optional[str] = None
 
     @field_validator("full_name")
     @classmethod

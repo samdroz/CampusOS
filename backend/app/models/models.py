@@ -418,6 +418,12 @@ class StudentProfile(Base):
     attendance_target = Column(Float, default=75.0, nullable=False)
     onboarding_completed = Column(Boolean, default=False, nullable=False)
 
+    # Profile picture customisation (v1.2.0)
+    avatar_mode = Column(String(20), default="initials", nullable=False)  # initials | builtin | upload
+    avatar_id = Column(String(80), nullable=True)
+    avatar_initials_color = Column(String(20), default="#2F3A8F", nullable=False)
+    avatar_image_data = Column(Text, nullable=True)
+
     created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
     updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow, nullable=False)
 

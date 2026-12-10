@@ -9,19 +9,27 @@ import {
   Palette,
   HardDrive,
   Info,
+  Camera,
   ChevronUp,
 } from 'lucide-react';
 import { CampusOSLogo } from './CampusOSLogo';
+import { ProfileAvatar } from './ProfileAvatar';
 
 export type PrimarySection = 'today' | 'classes' | 'work' | 'progress' | 'setup';
 export type SettingsSection = 'profile' | 'appearance' | 'preferences' | 'backup' | 'about';
 
 interface SidebarProps {
-  currentSection: PrimarySection;
+  currentSection: PrimarySection | null;
   onSelectSection: (section: PrimarySection) => void;
   onOpenSettingsSection?: (section: SettingsSection) => void;
+  onOpenAvatarPicker?: () => void;
+  isInSettings?: boolean;
   studentName?: string;
   studentId?: string;
+  avatarMode?: 'initials' | 'builtin' | 'upload';
+  avatarId?: string | null;
+  avatarInitialsColor?: string | null;
+  avatarImageData?: string | null;
   pendingAssignmentsCount?: number;
   attendanceIsWarning?: boolean;
 }
@@ -33,18 +41,24 @@ const NAV_ITEMS: Array<{
   icon: React.ComponentType<{ className?: string; strokeWidth?: number }>;
 }> = [
   { id: 'today', label: 'Today', sublabel: 'Your day at a glance', icon: Sun },
-  { id: 'classes', label: 'Classes', sublabel: 'Timetable, subjects, calendar', icon: CalendarDays },
-  { id: 'work', label: 'Work', sublabel: 'Assignments, exams, notes', icon: Briefcase },
-  { id: 'progress', label: 'Progress', sublabel: 'Marks, attendance, analytics', icon: BarChart2 },
-  { id: 'setup', label: 'Setup', sublabel: 'Semesters, academic rules', icon: Sliders },
+  { id: 'classes', label: 'Classes', sublabel: 'Timetable and subjects', icon: CalendarDays },
+  { id: 'work', label: 'Work', sublabel: 'Tasks, exams and notes', icon: Briefcase },
+  { id: 'progress', label: 'Progress', sublabel: 'Marks and attendance', icon: BarChart2 },
+  { id: 'setup', label: 'Setup', sublabel: 'Academic configuration', icon: Sliders },
 ];
 
 export const Sidebar: React.FC<SidebarProps> = ({
   currentSection,
   onSelectSection,
   onOpenSettingsSection,
+  onOpenAvatarPicker,
+  isInSettings = false,
   studentName = '',
   studentId = '',
+  avatarMode = 'initials',
+  avatarId = null,
+  avatarInitialsColor = '#2F3A8F',
+  avatarImageData = null,
 }) => {
   const [profileMenuOpen, setProfileMenuOpen] = useState(false);
   const profileRef = useRef<HTMLDivElement>(null);
@@ -74,7 +88,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
   }> = [
     { id: 'profile', label: 'Profile', desc: 'Name & institution details', icon: User },
     { id: 'appearance', label: 'Appearance', desc: 'Light, dark & system theme', icon: Palette },
-    { id: 'preferences', label: 'Preferences', desc: 'Attendance & week policies', icon: Sliders },
+    { id: 'preferences', label: 'Preferences', desc: 'Week start & dashboard messages', icon: Sliders },
     { id: 'backup', label: 'Backup & Recovery', desc: 'Snapshots, history & export', icon: HardDrive },
     { id: 'about', label: 'About CampusOS', desc: 'Version 1.2.0 · Offline-first', icon: Info },
   ];
@@ -135,8 +149,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
                   <div className="hidden xl:block min-w-0 text-left">
                     <div className="text-[14px] font-semibold leading-tight">{item.label}</div>
                     <div
-                      className={`text-[12px] leading-tight mt-0.5 truncate ${
-                        isActive ? 'text-[var(--primary-ink)]/80' : 'text-[var(--muted)]'
+                      className={`text-[12px] leading-tight mt-0.5 ${
+                        isActive ? 'text-[var(--primary-ink)]/85' : 'text-[var(--muted)]'
                       }`}
                     >
                       {item.sublabel}
@@ -156,10 +170,41 @@ export const Sidebar: React.FC<SidebarProps> = ({
                 style={{ boxShadow: 'var(--shadow-pop)' }}
                 className="absolute bottom-full mb-2 left-2.5 w-60 z-50 rounded-[18px] bg-[var(--surface)] border border-[var(--border)] p-2 animate-fadeIn"
               >
-                <div className="px-3 py-2 border-b border-[var(--border)] mb-1">
-                  <p className="text-[14px] font-semibold text-[var(--ink)] truncate">{displayName}</p>
-                  <p className="text-[12px] text-[var(--muted)] truncate">{displayId}</p>
+                <div className="px-3 py-2 border-b border-[var(--border)] mb-1 flex items-center gap-2.5">
+                  <ProfileAvatar
+                    name={displayName}
+                    avatarMode={avatarMode}
+                    avatarId={avatarId}
+                    avatarInitialsColor={avatarInitialsColor}
+                    avatarImageData={avatarImageData}
+                    size="sm"
+                  />
+                  <div className="min-w-0">
+                    <p className="text-[14px] font-semibold text-[var(--ink)] truncate">{displayName}</p>
+                    <p className="text-[12px] text-[var(--muted)] truncate">{displayId}</p>
+                  </div>
                 </div>
+                {onOpenAvatarPicker && (
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      setProfileMenuOpen(false);
+                      onOpenAvatarPicker();
+                    }}
+                    className="w-full min-h-[44px] flex items-center gap-3 px-3 py-2 rounded-[12px] text-left hover:bg-[var(--surface-hover)] transition-colors mb-1 border-b border-[var(--border)] pb-2.5"
+                  >
+                    <Camera className="w-4 h-4 text-[var(--primary)] shrink-0" strokeWidth={1.8} />
+                    <div className="min-w-0">
+                      <div className="text-[13px] font-semibold text-[var(--ink)] leading-tight">
+                        Change Profile Picture
+                      </div>
+                      <div className="text-[12px] text-[var(--muted)] truncate">
+                        Avatars, photo upload or initials
+                      </div>
+                    </div>
+                  </button>
+                )}
                 {profileMenuItems.map((entry) => {
                   const EntryIcon = entry.icon;
                   return (
@@ -192,12 +237,21 @@ export const Sidebar: React.FC<SidebarProps> = ({
               aria-expanded={profileMenuOpen}
               aria-haspopup="menu"
               title="Open profile & settings"
-              className="w-full min-h-[44px] rounded-[14px] px-2 xl:px-3 py-2 flex items-center justify-center xl:justify-between gap-2.5 hover:bg-[var(--surface-hover)] transition-colors"
+              className={`w-full min-h-[44px] rounded-[14px] px-2 xl:px-3 py-2 flex items-center justify-center xl:justify-between gap-2.5 transition-colors ${
+                isInSettings
+                  ? 'bg-[var(--primary-bg)] ring-1 ring-[var(--primary)]/35'
+                  : 'hover:bg-[var(--surface-hover)]'
+              }`}
             >
               <div className="flex items-center gap-2.5 min-w-0">
-                <div className="w-8 h-8 rounded-full bg-[var(--primary-bg)] text-[var(--primary)] flex items-center justify-center font-display font-bold text-[14px] shrink-0">
-                  {displayName.charAt(0).toUpperCase()}
-                </div>
+                <ProfileAvatar
+                  name={displayName}
+                  avatarMode={avatarMode}
+                  avatarId={avatarId}
+                  avatarInitialsColor={avatarInitialsColor}
+                  avatarImageData={avatarImageData}
+                  size="sm"
+                />
                 <div className="hidden xl:block min-w-0 text-left">
                   <div className="text-[13px] font-semibold text-[var(--ink)] truncate">
                     {displayName}

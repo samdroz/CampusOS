@@ -293,6 +293,10 @@ def export_all_data(db: Session) -> Dict[str, Any]:
             "total_semesters": profile.total_semesters,
             "attendance_target": profile.attendance_target,
             "onboarding_completed": profile.onboarding_completed,
+            "avatar_mode": getattr(profile, "avatar_mode", None) or "initials",
+            "avatar_id": getattr(profile, "avatar_id", None),
+            "avatar_initials_color": getattr(profile, "avatar_initials_color", None) or "#2F3A8F",
+            "avatar_image_data": getattr(profile, "avatar_image_data", None),
         } if profile else None,
     }
 

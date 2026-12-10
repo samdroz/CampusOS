@@ -654,6 +654,20 @@ export const api = {
         method: 'PUT',
         body: JSON.stringify(data),
       }),
+    updateAvatar: (data: {
+      avatar_mode: 'initials' | 'builtin' | 'upload';
+      avatar_id?: string | null;
+      avatar_initials_color?: string;
+      avatar_image_data?: string | null;
+    }) =>
+      request<StudentProfile>('/profile/avatar', {
+        method: 'PUT',
+        body: JSON.stringify(data),
+      }),
+    resetAvatar: () =>
+      request<StudentProfile>('/profile/avatar', {
+        method: 'DELETE',
+      }),
     completeOnboarding: (payload: OnboardingPayload) =>
       request<{ status: string; message: string; profile: any }>('/profile/onboarding', {
         method: 'POST',

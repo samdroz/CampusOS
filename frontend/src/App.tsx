@@ -9,6 +9,7 @@ import { StartupSplash } from './components/StartupSplash';
 import { PageTransition } from './components/PageTransition';
 import { OnboardingModal } from './components/OnboardingModal';
 import { AcademicLoader } from './components/AcademicLoader';
+import { AvatarPickerModal } from './components/AvatarPickerModal';
 import { Button, Drawer } from './components/ui';
 import { formatGreeting } from './utils/greeting';
 import { getPlayfulMessagesEnabled, setPlayfulMessagesEnabled } from './utils/playfulMessages';
@@ -18,7 +19,8 @@ import { DashboardPage } from './pages/DashboardPage';
 import type { ClassesTab } from './pages/ClassesPage';
 import type { WorkTab } from './pages/WorkPage';
 import type { ProgressTab } from './pages/ProgressPage';
-import type { SetupTab, ThemeChoice } from './pages/SetupPage';
+import type { SetupTab } from './pages/SetupPage';
+import type { ThemeMode } from './pages/SettingsPage';
 
 const ClassesPage = lazy(() => import('./pages/ClassesPage').then((m) => ({ default: m.ClassesPage })));
 const WorkPage = lazy(() => import('./pages/WorkPage').then((m) => ({ default: m.WorkPage })));
@@ -61,7 +63,7 @@ const defaultSettings: SettingsMap = {
   theme: 'light',
 };
 
-function resolveEffectiveTheme(choice: ThemeChoice): 'light' | 'dark' {
+function resolveEffectiveTheme(choice: ThemeMode): 'light' | 'dark' {
   if (choice === 'system') {
     return typeof window !== 'undefined' &&
       window.matchMedia?.('(prefers-color-scheme: dark)').matches
@@ -78,7 +80,7 @@ const MainApp: React.FC = () => {
   const { success, error, info } = useToast();
 
   // Persistent Theme State (light default for fresh installs; preserves existing saved preference)
-  const [themeChoice, setThemeChoice] = useState<ThemeChoice>(() => {
+  const [themeChoice, setThemeChoice] = useState<ThemeMode>(() => {
     try {
       const saved = localStorage.getItem('campusos_theme');
       if (saved === 'dark' || saved === 'light' || saved === 'system') return saved;
@@ -90,7 +92,7 @@ const MainApp: React.FC = () => {
 
   const theme = resolveEffectiveTheme(themeChoice);
 
-  const handleSelectTheme = useCallback((newChoice: ThemeChoice) => {
+  const handleSelectTheme = useCallback((newChoice: ThemeMode) => {
     setThemeChoice(newChoice);
     const resolved = resolveEffectiveTheme(newChoice);
     try {
@@ -104,10 +106,7 @@ const MainApp: React.FC = () => {
     api.settings.update({ theme: newChoice }).catch(() => {});
   }, []);
 
-  const handleToggleTheme = useCallback(
-    (newTheme: 'dark' | 'light') => handleSelectTheme(newTheme),
-    [handleSelectTheme]
-  );
+  const [avatarPickerOpen, setAvatarPickerOpen] = useState<boolean>(false);
 
   useEffect(() => {
     document.documentElement.setAttribute('data-theme', theme);
@@ -156,13 +155,39 @@ const MainApp: React.FC = () => {
       else if (target === 'attendance') setProgressTab('attendance');
       else if (target === 'internal-marks' || target === 'marks') setProgressTab('marks');
       else if (target === 'performance' || target === 'analytics' || target === 'trends') setProgressTab('trends');
-    } else if (target === 'setup' || target === 'semesters' || target === 'regulations' || target === 'rules' || target === 'appearance') {
+    } else if (
+      target === 'setup' ||
+      target === 'semesters' ||
+      target === 'regulations' ||
+      target === 'rules' ||
+      target === 'schedule' ||
+      target === 'timings' ||
+      target === 'milestones'
+    ) {
       setCurrentPage('setup');
-      if (subTab === 'semesters' || subTab === 'rules' || subTab === 'appearance') setSetupTab(subTab);
+      if (subTab === 'semesters' || subTab === 'rules' || subTab === 'schedule') setSetupTab(subTab);
       else if (target === 'semesters') setSetupTab('semesters');
       else if (target === 'regulations' || target === 'rules') setSetupTab('rules');
-      else if (target === 'appearance') setSetupTab('appearance');
+      else if (target === 'schedule' || target === 'timings' || target === 'milestones') setSetupTab('schedule');
+    } else if (
+      target === 'appearance' ||
+      target === 'preferences' ||
+      target === 'backup' ||
+      target === 'profile' ||
+      target === 'about'
+    ) {
+      setSettingsSection(target as SettingsSection);
+      setCurrentPage('settings');
     } else if (target === 'settings') {
+      if (
+        subTab === 'profile' ||
+        subTab === 'appearance' ||
+        subTab === 'preferences' ||
+        subTab === 'backup' ||
+        subTab === 'about'
+      ) {
+        setSettingsSection(subTab);
+      }
       setCurrentPage('settings');
     } else {
       setCurrentPage('today');
@@ -487,8 +512,8 @@ const MainApp: React.FC = () => {
             !isMigrationNoticeDismissed('1.1.0') && settMap.v110_migration_notice_pending === 'true'
           );
           const savedLocal = localStorage.getItem('campusos_theme');
-          if (!savedLocal && (settMap.theme === 'light' || settMap.theme === 'dark')) {
-            handleToggleTheme(settMap.theme as 'dark' | 'light');
+          if (!savedLocal && (settMap.theme === 'light' || settMap.theme === 'dark' || settMap.theme === 'system')) {
+            handleSelectTheme(settMap.theme as ThemeMode);
           }
           if (settMap.playful_messages === 'true' || settMap.playful_messages === 'false') {
             const enabled = settMap.playful_messages !== 'false';
@@ -533,7 +558,7 @@ const MainApp: React.FC = () => {
         setLoading(false);
       }
     },
-    [handleToggleTheme, loadSemesterScopedData, waitForBackendReadiness]
+    [handleSelectTheme, loadSemesterScopedData, waitForBackendReadiness]
   );
 
   useEffect(() => {
@@ -855,19 +880,21 @@ const MainApp: React.FC = () => {
       ? 'Setup'
       : 'Settings';
 
-  const activeNavSection: PrimarySection =
+  const activeNavSection: PrimarySection | null =
+    currentPage === 'today' ||
     currentPage === 'classes' ||
     currentPage === 'work' ||
     currentPage === 'progress' ||
     currentPage === 'setup'
       ? (currentPage as PrimarySection)
-      : 'today';
+      : null;
 
   return (
     <div className="flex h-screen bg-[var(--bg)] text-[var(--ink)] overflow-hidden font-sans transition-colors duration-150">
       {/* Sidebar Navigation (5 categories) */}
       <Sidebar
         currentSection={activeNavSection}
+        isInSettings={currentPage === 'settings'}
         onSelectSection={(sec) => {
           setSettingsSection(null);
           navigateToPage(sec);
@@ -876,17 +903,18 @@ const MainApp: React.FC = () => {
           if (currentPage !== 'settings') {
             setPreviousPage(currentPage);
           }
-          if (sec === 'appearance') {
-            navigateToPage('setup', 'appearance');
-            return;
-          }
           setSettingsSection(sec);
           setCurrentPage('settings');
         }}
+        onOpenAvatarPicker={() => setAvatarPickerOpen(true)}
         pendingAssignmentsCount={dashboardData?.pending_assignments_count || 0}
         attendanceIsWarning={dashboardData?.attendance_is_warning || false}
         studentName={studentDisplayName}
         studentId={profile?.roll_number?.trim() || profile?.register_number?.trim() || settings.student_id || ''}
+        avatarMode={profile?.avatar_mode ?? 'initials'}
+        avatarId={profile?.avatar_id}
+        avatarInitialsColor={profile?.avatar_initials_color ?? '#2F3A8F'}
+        avatarImageData={profile?.avatar_image_data}
       />
 
       {/* Main Content Area */}
@@ -910,7 +938,7 @@ const MainApp: React.FC = () => {
             onNavigateTab={(sec, tab) => navigateToPage(sec, tab)}
           />
 
-          <div className="px-5 sm:px-10 py-6 max-w-[1208px] w-full space-y-5">
+          <div className="px-5 sm:px-8 lg:px-10 py-6 w-full space-y-5">
           {/* Backend Connection / Profile Error Banner */}
           {loadError && !showFirstLaunchSplash && (
             <div
@@ -1177,9 +1205,30 @@ const MainApp: React.FC = () => {
                 semesters={semesters}
                 viewedSemester={viewedSemester}
                 regulationProfiles={regulationProfiles}
-                themeChoice={themeChoice}
                 settings={settings}
-                onSelectTheme={handleSelectTheme}
+                periodTimings={periodTimings}
+                milestones={milestones}
+                onSaveTimings={async (timings) => {
+                  const saved = await api.sessions.saveTimings(timings);
+                  setPeriodTimings(saved);
+                }}
+                onAddMilestone={async (title, targetDate) => {
+                  if (!viewedSemester?.id) return;
+                  await api.semesters.createMilestone(viewedSemester.id, {
+                    title,
+                    target_date: targetDate || null,
+                    sort_order: milestones.length,
+                  });
+                  await loadSemesterScopedData(viewedSemester.id);
+                }}
+                onToggleMilestone={async (m) => {
+                  await api.semesters.updateMilestone(m.id, { is_completed: !m.is_completed });
+                  await loadSemesterScopedData(viewedSemester?.id ?? null);
+                }}
+                onDeleteMilestone={async (id) => {
+                  await api.semesters.deleteMilestone(id);
+                  await loadSemesterScopedData(viewedSemester?.id ?? null);
+                }}
                 onUpdateSettings={handleUpdateSettings}
                 onSelectSemester={(id) => {
                   handleSelectViewedSemester(id);
@@ -1210,7 +1259,8 @@ const MainApp: React.FC = () => {
             {currentPage === 'settings' && (
               <SettingsPage
                 settings={settings}
-                currentTheme={theme}
+                currentTheme={themeChoice}
+                profileData={profile}
                 semesters={semesters}
                 viewedSemesterId={viewedSemester?.id ?? null}
                 activeSection={settingsSection}
@@ -1218,8 +1268,9 @@ const MainApp: React.FC = () => {
                 previousPageLabel="Today"
                 onSelectSection={(sec) => setSettingsSection(sec)}
                 onBack={() => navigateToPage(previousPage || 'today')}
-                onToggleTheme={handleToggleTheme}
+                onToggleTheme={handleSelectTheme}
                 onTogglePlayfulMessages={handleTogglePlayfulMessages}
+                onOpenAvatarPicker={() => setAvatarPickerOpen(true)}
                 onUpdateSettings={handleUpdateSettings}
                 onResetDemoData={handleResetDemoData}
                 onLaunchOnboarding={() => setShowOnboarding(true)}
@@ -1231,6 +1282,27 @@ const MainApp: React.FC = () => {
           </div>
         </main>
       </div>
+
+      {/* Profile Picture Customisation Drawer */}
+      <AvatarPickerModal
+        isOpen={avatarPickerOpen}
+        onClose={() => setAvatarPickerOpen(false)}
+        studentName={studentDisplayName}
+        currentMode={profile?.avatar_mode ?? 'initials'}
+        currentAvatarId={profile?.avatar_id}
+        currentInitialsColor={profile?.avatar_initials_color ?? '#2F3A8F'}
+        currentImageData={profile?.avatar_image_data}
+        onSave={async (payload) => {
+          const updated = await api.profile.updateAvatar(payload);
+          setProfile(updated);
+          success('Profile picture updated', 'Your avatar has been saved locally.');
+        }}
+        onResetToInitials={async () => {
+          const updated = await api.profile.resetAvatar();
+          setProfile(updated);
+          success('Profile picture reset', 'Restored initials avatar.');
+        }}
+      />
 
       {/* Global Quick Add Drawer */}
       <QuickAddDrawer

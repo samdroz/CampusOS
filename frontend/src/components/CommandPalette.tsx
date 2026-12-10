@@ -76,7 +76,11 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
     { id: 'nav-semesters', title: 'Setup · Semesters', subtitle: 'Manage terms & archive', page: 'semesters', icon: Layers },
     { id: 'act-new-sem', title: 'Create New Semester', subtitle: 'Start or plan another term', page: 'semesters', icon: Plus },
     { id: 'nav-regulations', title: 'Setup · Rules', subtitle: 'Basic or Advanced grading rules', page: 'regulations', icon: Scale },
-    { id: 'nav-settings', title: 'Settings & Backup', subtitle: 'Profile, Appearance, Preferences & Backup', page: 'settings', icon: Settings },
+    { id: 'nav-schedule', title: 'Setup · Timings & Milestones', subtitle: 'Period timings and semester milestones', page: 'schedule', icon: Clock },
+    { id: 'nav-settings-profile', title: 'Settings · Profile', subtitle: 'Student identity & profile picture', page: 'profile', icon: Settings },
+    { id: 'nav-settings-appearance', title: 'Settings · Appearance', subtitle: 'Light, Dark & System themes', page: 'appearance', icon: Settings },
+    { id: 'nav-settings-prefs', title: 'Settings · Preferences', subtitle: 'Week start & dashboard messages', page: 'preferences', icon: Settings },
+    { id: 'nav-settings-backup', title: 'Settings · Backup & Recovery', subtitle: 'Snapshots, history & export', page: 'backup', icon: Settings },
     ...(onExportBackup
       ? [
           {

@@ -1,9 +1,10 @@
+import base64
 import sqlite3
 from backend.app.services.migration_service import CURRENT_SCHEMA_VERSION, ensure_database_migrated
 
 
 def test_v120_migration_006_and_new_endpoints(client, tmp_path):
-    assert CURRENT_SCHEMA_VERSION == 6
+    assert CURRENT_SCHEMA_VERSION == 7
 
     # Default period timings fallback
     res = client.get("/api/sessions/timings")
@@ -90,3 +91,70 @@ def test_v120_migration_006_and_new_endpoints(client, tmp_path):
     assert note.status_code == 201
     assert note.json()["color"] == "yellow"
     assert note.json()["is_pinned"] is True
+
+
+def test_v120_profile_avatar_customisation_validation_and_backup(client):
+    csrf = {"X-CampusOS-Request": "1"}
+
+    # Default avatar mode is initials
+    prof = client.get("/api/profile").json()
+    assert prof["avatar_mode"] == "initials"
+    assert prof["avatar_initials_color"] == "#2F3A8F"
+
+    # Select built-in avatar
+    r_builtin = client.put(
+        "/api/profile/avatar",
+        json={"avatar_mode": "builtin", "avatar_id": "astronaut"},
+        headers=csrf,
+    )
+    assert r_builtin.status_code == 200
+    assert r_builtin.json()["avatar_mode"] == "builtin"
+    assert r_builtin.json()["avatar_id"] == "astronaut"
+    assert r_builtin.json()["avatar_image_data"] is None
+
+    # Reject corrupted/spoofed PNG header
+    fake_png = "data:image/png;base64," + base64.b64encode(b"NOT_A_PNG_FILE").decode("ascii")
+    r_bad = client.put(
+        "/api/profile/avatar",
+        json={"avatar_mode": "upload", "avatar_image_data": fake_png},
+        headers=csrf,
+    )
+    assert r_bad.status_code == 400
+
+    # Accept valid 1x1 PNG upload
+    valid_png_bytes = (
+        b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR\x00\x00\x00\x01\x00\x00\x00\x01"
+        b"\x08\x06\x00\x00\x00\x1f\x15c4\x00\x00\x00\nIDATx\x9cc\x00\x01\x00\x00\x05\x00\x01"
+        b"\r\n-\xb4\x00\x00\x00\x00IEND\xaeB`\x82"
+    )
+    valid_png = "data:image/png;base64," + base64.b64encode(valid_png_bytes).decode("ascii")
+    r_upload = client.put(
+        "/api/profile/avatar",
+        json={"avatar_mode": "upload", "avatar_image_data": valid_png},
+        headers=csrf,
+    )
+    assert r_upload.status_code == 200
+    assert r_upload.json()["avatar_mode"] == "upload"
+    assert r_upload.json()["avatar_image_data"] == valid_png
+
+    # Backup export includes avatar fields
+    export_res = client.get("/api/export")
+    assert export_res.status_code == 200
+    exported_prof = export_res.json()["profile"]
+    assert exported_prof["avatar_mode"] == "upload"
+    assert exported_prof["avatar_image_data"] == valid_png
+
+    # Delete avatar resets to initials and clears stored image data
+    r_del = client.delete("/api/profile/avatar", headers=csrf)
+    assert r_del.status_code == 200
+    assert r_del.json()["avatar_mode"] == "initials"
+    assert r_del.json()["avatar_image_data"] is None
+
+    # Initials color customisation
+    r_init = client.put(
+        "/api/profile/avatar",
+        json={"avatar_mode": "initials", "avatar_initials_color": "#2E7D5B"},
+        headers=csrf,
+    )
+    assert r_init.status_code == 200
+    assert r_init.json()["avatar_initials_color"] == "#2E7D5B"

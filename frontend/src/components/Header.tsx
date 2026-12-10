@@ -92,15 +92,15 @@ export const Header: React.FC<HeaderProps> = ({
     label: string;
     icon: React.ComponentType<{ className?: string; strokeWidth?: number }>;
   }> = [
-    { id: 'assignment', label: 'Assignment', icon: CheckSquare },
-    { id: 'attendance', label: 'Attendance', icon: UserCheck },
-    { id: 'note', label: 'Note', icon: FileText },
-    { id: 'exam', label: 'Exam', icon: Clock },
-    { id: 'session', label: 'Class slot', icon: Calendar },
-  ];
+      { id: 'assignment', label: 'Assignment', icon: CheckSquare },
+      { id: 'attendance', label: 'Attendance', icon: UserCheck },
+      { id: 'note', label: 'Note', icon: FileText },
+      { id: 'exam', label: 'Exam', icon: Clock },
+      { id: 'session', label: 'Class slot', icon: Calendar },
+    ];
 
   return (
-    <header className="pt-6 sm:pt-9 px-5 sm:px-10 max-w-[1208px] w-full flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+    <header className="pt-6 sm:pt-8 px-5 sm:px-8 lg:px-10 w-full flex flex-col sm:flex-row sm:items-end justify-between gap-4">
       {/* Left: Date/Breadcrumb + h1 + Semester Chip */}
       <div className="min-w-0">
         <div className="flex flex-wrap items-center gap-2.5 mb-1.5">
@@ -116,13 +116,12 @@ export const Header: React.FC<HeaderProps> = ({
               >
                 <span
                   aria-hidden="true"
-                  className={`w-2 h-2 rounded-full ${
-                    viewedSemester.status === 'archived'
+                  className={`w-2 h-2 rounded-full ${viewedSemester.status === 'archived'
                       ? 'bg-[var(--muted)]'
                       : viewedSemester.is_current
-                      ? 'bg-[var(--good)]'
-                      : 'bg-[var(--primary)]'
-                  }`}
+                        ? 'bg-[var(--good)]'
+                        : 'bg-[var(--primary)]'
+                    }`}
                 />
                 <span>{viewedSemester.name}</span>
                 {viewedSemester.status === 'archived' && <Lock className="w-3 h-3 text-[var(--muted)]" />}
@@ -151,11 +150,10 @@ export const Header: React.FC<HeaderProps> = ({
                             setIsSemesterOpen(false);
                             onSelectSemester?.(sem.id);
                           }}
-                          className={`w-full min-h-[40px] px-3 py-1.5 rounded-[12px] text-left text-[13px] flex items-center justify-between gap-2 transition-colors ${
-                            selected
+                          className={`w-full min-h-[40px] px-3 py-1.5 rounded-[12px] text-left text-[13px] flex items-center justify-between gap-2 transition-colors ${selected
                               ? 'bg-[var(--primary-bg)] text-[var(--primary)] font-semibold'
                               : 'text-[var(--ink)] hover:bg-[var(--surface-hover)]'
-                          }`}
+                            }`}
                         >
                           <span className="truncate">{sem.name}</span>
                           <span className="flex items-center gap-1.5 shrink-0">

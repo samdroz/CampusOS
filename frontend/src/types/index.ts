@@ -436,6 +436,10 @@ export interface StudentProfile {
 
   attendance_target: number;
   onboarding_completed: boolean;
+  avatar_mode?: 'initials' | 'builtin' | 'upload';
+  avatar_id?: string | null;
+  avatar_initials_color?: string;
+  avatar_image_data?: string | null;
   active_semester_id?: number | null;
   created_at?: string;
   updated_at?: string;

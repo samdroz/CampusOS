@@ -12,7 +12,7 @@ from sqlalchemy.engine import Engine
 
 from backend.app.core.database import Base
 
-CURRENT_SCHEMA_VERSION = 6
+CURRENT_SCHEMA_VERSION = 7
 
 MIGRATION_CHECKSUM_001 = hashlib.sha256(b"001_v1_1_0_academic_lifecycle").hexdigest()
 MIGRATION_CHECKSUM_002 = hashlib.sha256(b"002_v1_1_0_academic_rules").hexdigest()
@@ -20,6 +20,7 @@ MIGRATION_CHECKSUM_003 = hashlib.sha256(b"003_v1_1_0_academic_performance").hexd
 MIGRATION_CHECKSUM_004 = hashlib.sha256(b"004_v1_1_0_calendar_and_attendance").hexdigest()
 MIGRATION_CHECKSUM_005 = hashlib.sha256(b"005_v1_1_0_backup_history").hexdigest()
 MIGRATION_CHECKSUM_006 = hashlib.sha256(b"006_v1_2_0_design_overhaul").hexdigest()
+MIGRATION_CHECKSUM_007 = hashlib.sha256(b"007_profile_avatar_customisation").hexdigest()
 MIGRATION_CHECKSUMS: Dict[int, str] = {
     1: MIGRATION_CHECKSUM_001,
     2: MIGRATION_CHECKSUM_002,
@@ -27,6 +28,7 @@ MIGRATION_CHECKSUMS: Dict[int, str] = {
     4: MIGRATION_CHECKSUM_004,
     5: MIGRATION_CHECKSUM_005,
     6: MIGRATION_CHECKSUM_006,
+    7: MIGRATION_CHECKSUM_007,
 }
 
 
@@ -317,6 +319,7 @@ def _record_all_baseline_migrations(conn: sqlite3.Connection) -> None:
         (4, "004_v1_1_0_calendar_and_attendance", MIGRATION_CHECKSUM_004),
         (5, "005_v1_1_0_backup_history", MIGRATION_CHECKSUM_005),
         (6, "006_v1_2_0_design_overhaul", MIGRATION_CHECKSUM_006),
+        (7, "007_profile_avatar_customisation", MIGRATION_CHECKSUM_007),
     ):
         conn.execute(
             """
@@ -1737,6 +1740,57 @@ def _apply_006_design_overhaul(
         raise
 
 
+def _apply_007_profile_avatar(
+    conn: sqlite3.Connection,
+    pre_step_hook: Optional[Callable[[str], None]] = None,
+    in_transaction: bool = False,
+    commit: bool = True,
+) -> None:
+    """
+    Executes migration 007 (v1.2.0 profile picture customisation):
+    - Adds avatar_mode, avatar_id, avatar_initials_color, avatar_image_data to student_profile.
+    """
+    now_iso = datetime.utcnow().strftime("%Y-%m-%d %H:%M:%S.%f")
+    if not in_transaction:
+        conn.execute("PRAGMA foreign_keys=OFF")
+        conn.execute("BEGIN IMMEDIATE")
+
+    try:
+        cols = _get_columns(conn, "student_profile")
+        if "avatar_mode" not in cols:
+            conn.execute(
+                "ALTER TABLE student_profile ADD COLUMN avatar_mode VARCHAR(20) NOT NULL DEFAULT 'initials'"
+            )
+        if "avatar_id" not in cols:
+            conn.execute("ALTER TABLE student_profile ADD COLUMN avatar_id VARCHAR(80)")
+        if "avatar_initials_color" not in cols:
+            conn.execute(
+                "ALTER TABLE student_profile ADD COLUMN avatar_initials_color VARCHAR(20) NOT NULL DEFAULT '#2F3A8F'"
+            )
+        if "avatar_image_data" not in cols:
+            conn.execute("ALTER TABLE student_profile ADD COLUMN avatar_image_data TEXT")
+
+        if pre_step_hook:
+            pre_step_hook("before_record_version_7")
+
+        conn.execute(
+            """
+            INSERT INTO schema_migrations (version, name, checksum, applied_at)
+            VALUES (7, '007_profile_avatar_customisation', ?, ?)
+            """,
+            (MIGRATION_CHECKSUM_007, now_iso),
+        )
+        if commit:
+            conn.execute("COMMIT")
+            conn.execute("PRAGMA foreign_keys=ON")
+    except Exception:
+        try:
+            conn.execute("ROLLBACK")
+        except sqlite3.Error:
+            pass
+        raise
+
+
 def _acquire_locked_backup_and_txn(
     db_path: Path,
     backup_dir: Optional[Path] = None,
@@ -1954,6 +2008,13 @@ def ensure_database_migrated(
                 )
             if current_version < 6:
                 _apply_006_design_overhaul(
+                    mig_conn,
+                    pre_step_hook=pre_step_hook,
+                    in_transaction=True,
+                    commit=False,
+                )
+            if current_version < 7:
+                _apply_007_profile_avatar(
                     mig_conn,
                     pre_step_hook=pre_step_hook,
                     in_transaction=True,

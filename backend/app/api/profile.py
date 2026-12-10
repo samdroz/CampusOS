@@ -2,6 +2,7 @@ from fastapi import APIRouter, Depends, HTTPException, status, Body, Request
 from sqlalchemy.orm import Session
 from typing import Dict, Any, Optional
 from datetime import datetime
+import base64
 import re
 from backend.app.core.database import get_db
 from backend.app.core.security import verify_csrf_protection
@@ -41,6 +42,10 @@ def profile_to_out(db: Session, profile: StudentProfile) -> StudentProfileOut:
         total_semesters=profile.total_semesters,
         attendance_target=profile.attendance_target,
         onboarding_completed=profile.onboarding_completed,
+        avatar_mode=getattr(profile, "avatar_mode", None) or "initials",
+        avatar_id=getattr(profile, "avatar_id", None),
+        avatar_initials_color=getattr(profile, "avatar_initials_color", None) or "#2F3A8F",
+        avatar_image_data=getattr(profile, "avatar_image_data", None),
         active_semester_id=active_sem.id if active_sem else None,
         created_at=profile.created_at,
         updated_at=profile.updated_at,
@@ -66,6 +71,10 @@ def get_or_create_profile(db: Session) -> StudentProfile:
             total_semesters=None,
             attendance_target=75.0,
             onboarding_completed=False,
+            avatar_mode="initials",
+            avatar_id=None,
+            avatar_initials_color="#2F3A8F",
+            avatar_image_data=None,
         )
         db.add(profile)
         db.commit()
@@ -160,6 +169,88 @@ def update_profile(updates: StudentProfileUpdate, db: Session = Depends(get_db))
     db.refresh(profile)
 
     sync_settings_from_profile(db, profile)
+    return profile_to_out(db, profile)
+
+
+MAX_AVATAR_BYTES = 5 * 1024 * 1024
+DATA_URL_RE = re.compile(r"^data:image/(png|jpeg|webp);base64,([A-Za-z0-9+/=]+)$")
+
+
+def _validate_avatar_data_url(data_url: str) -> str:
+    if not data_url or not isinstance(data_url, str):
+        raise HTTPException(status_code=400, detail="Avatar image data is required.")
+    m = DATA_URL_RE.match(data_url.strip())
+    if not m:
+        raise HTTPException(
+            status_code=400,
+            detail="Invalid image format. Only PNG, JPEG, and WebP data URLs are supported.",
+        )
+    fmt, b64_payload = m.group(1), m.group(2)
+    try:
+        raw = base64.b64decode(b64_payload, validate=True)
+    except Exception:
+        raise HTTPException(status_code=400, detail="Corrupted base64 image payload.")
+    if len(raw) == 0 or len(raw) > MAX_AVATAR_BYTES:
+        raise HTTPException(status_code=400, detail="Avatar image must be 5 MB or smaller.")
+    # Verify actual image magic bytes, not just MIME/extension
+    if fmt == "png" and not raw.startswith(b"\x89PNG\r\n\x1a\n"):
+        raise HTTPException(status_code=400, detail="File content does not match PNG header.")
+    if fmt == "jpeg" and not raw.startswith(b"\xff\xd8\xff"):
+        raise HTTPException(status_code=400, detail="File content does not match JPEG header.")
+    if fmt == "webp" and not (len(raw) >= 12 and raw[:4] == b"RIFF" and raw[8:12] == b"WEBP"):
+        raise HTTPException(status_code=400, detail="File content does not match WebP header.")
+    return data_url.strip()
+
+
+@router.put("/avatar", response_model=StudentProfileOut, dependencies=[Depends(verify_csrf_protection)])
+def update_profile_avatar(payload: Dict[str, Any] = Body(...), db: Session = Depends(get_db)):
+    profile = get_or_create_profile(db)
+    mode = str(payload.get("avatar_mode") or "initials").strip().lower()
+    if mode not in ("initials", "builtin", "upload"):
+        raise HTTPException(status_code=400, detail="avatar_mode must be 'initials', 'builtin', or 'upload'.")
+
+    if mode == "builtin":
+        avatar_id = str(payload.get("avatar_id") or "").strip()
+        if not avatar_id:
+            raise HTTPException(status_code=400, detail="avatar_id is required when avatar_mode is 'builtin'.")
+        profile.avatar_mode = "builtin"
+        profile.avatar_id = avatar_id
+        # Clean up unused uploaded photo data when switching away from upload
+        profile.avatar_image_data = None
+    elif mode == "upload":
+        image_data = _validate_avatar_data_url(payload.get("avatar_image_data") or "")
+        profile.avatar_mode = "upload"
+        profile.avatar_id = None
+        profile.avatar_image_data = image_data
+    else:
+        color = str(payload.get("avatar_initials_color") or profile.avatar_initials_color or "#2F3A8F").strip()
+        if not re.match(r"^#[0-9A-Fa-f]{6}$", color):
+            raise HTTPException(status_code=400, detail="avatar_initials_color must be a 6-digit hex color.")
+        profile.avatar_mode = "initials"
+        profile.avatar_id = None
+        profile.avatar_initials_color = color
+        profile.avatar_image_data = None
+
+    if "avatar_initials_color" in payload and payload["avatar_initials_color"]:
+        c = str(payload["avatar_initials_color"]).strip()
+        if re.match(r"^#[0-9A-Fa-f]{6}$", c):
+            profile.avatar_initials_color = c
+
+    profile.updated_at = datetime.utcnow()
+    db.commit()
+    db.refresh(profile)
+    return profile_to_out(db, profile)
+
+
+@router.delete("/avatar", response_model=StudentProfileOut, dependencies=[Depends(verify_csrf_protection)])
+def reset_profile_avatar(db: Session = Depends(get_db)):
+    profile = get_or_create_profile(db)
+    profile.avatar_mode = "initials"
+    profile.avatar_id = None
+    profile.avatar_image_data = None
+    profile.updated_at = datetime.utcnow()
+    db.commit()
+    db.refresh(profile)
     return profile_to_out(db, profile)
 
 

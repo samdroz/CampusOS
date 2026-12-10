@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import {
-  ArrowLeft,
+  Camera,
   Check,
   Download,
   Upload,
@@ -15,10 +15,6 @@ import {
   Layers,
   AlertTriangle,
   X,
-  User,
-  Palette,
-  Sliders,
-  Info,
 } from 'lucide-react';
 import {
   BackupConfig,
@@ -32,11 +28,16 @@ import { api } from '../api/client';
 import { useToast } from '../components/Toast';
 import { ConfirmModal } from '../components/ConfirmModal';
 import { CampusOSLogo } from '../components/CampusOSLogo';
+import { ProfileAvatar } from '../components/ProfileAvatar';
+import { Button, Card, SegmentedTabs } from '../components/ui';
 import { SettingsSection } from '../components/Sidebar';
+
+export type ThemeMode = 'light' | 'dark' | 'system';
 
 interface SettingsPageProps {
   settings: SettingsMap;
-  currentTheme: 'dark' | 'light';
+  currentTheme: ThemeMode;
+  profileData?: StudentProfile | null;
   semesters?: Semester[];
   viewedSemesterId?: number | null;
   activeSection?: SettingsSection | null;
@@ -44,125 +45,92 @@ interface SettingsPageProps {
   previousPageLabel?: string;
   onSelectSection?: (section: SettingsSection) => void;
   onBack?: () => void;
-  onToggleTheme: (theme: 'dark' | 'light') => void;
+  onToggleTheme: (theme: ThemeMode) => void;
   onTogglePlayfulMessages?: (enabled: boolean) => void;
+  onOpenAvatarPicker?: () => void;
   onUpdateSettings: (newSettings: Partial<SettingsMap>) => Promise<void>;
   onResetDemoData: () => Promise<void>;
   onLaunchOnboarding?: () => void;
   onDataMutated?: () => Promise<void>;
 }
 
-const SETTINGS_NAV: Array<{
-  id: SettingsSection;
+const ThemePreviewCard: React.FC<{
+  mode: ThemeMode;
   label: string;
-  description: string;
-  icon: React.ComponentType<{ className?: string }>;
-}> = [
-    { id: 'profile', label: 'Profile', description: 'Identity & institution', icon: User },
-    { id: 'appearance', label: 'Appearance', description: 'Theme & visual surface', icon: Palette },
-    { id: 'preferences', label: 'Preferences', description: 'Attendance, week & messages', icon: Sliders },
-    { id: 'backup', label: 'Backup & Recovery', description: 'Snapshots, import & reset', icon: HardDrive },
-    { id: 'about', label: 'About CampusOS', description: 'Version & offline privacy', icon: Info },
-  ];
-
-interface ThemePreviewProps {
-  mode: 'dark' | 'light';
+  desc: string;
   selected: boolean;
   onSelect: () => void;
-}
-
-const ThemeMiniPreview: React.FC<ThemePreviewProps> = ({ mode, selected, onSelect }) => {
+}> = ({ mode, label, desc, selected, onSelect }) => {
   const isDark = mode === 'dark';
-  const bgApp = isDark ? 'bg-[#14151C]' : 'bg-[#F6F1E7]';
-  const bgSidebar = isDark ? 'bg-[#1D1F2A] border-[#2B2E3D]' : 'bg-[#FFFFFF] border-[#E8E0CF]';
-  const bgCard = isDark ? 'bg-[#1D1F2A] border-[#2B2E3D]' : 'bg-[#FFFFFF] border-[#E8E0CF]';
-  const bgElev = isDark ? 'bg-[#262938]' : 'bg-[#F1EBDD]';
-  const textPri = isDark ? 'bg-[#F2EFE8]' : 'bg-[#1C1B22]';
-  const textSec = isDark ? 'bg-[#A5A4AE]' : 'bg-[#5B5A63]';
-  const accentBg = isDark ? 'bg-[#8E9BFF]' : 'bg-[#2F3A8F]';
-  const accentTint = isDark ? 'bg-[#8E9BFF]/18 border-[#8E9BFF]/35' : 'bg-[#2F3A8F]/10 border-[#2F3A8F]/30';
+  const isSystem = mode === 'system';
 
   return (
     <button
       type="button"
       onClick={onSelect}
       aria-pressed={selected}
-      className={`group rounded-xl p-3 text-left border transition-all focus:outline-none ${selected
-        ? 'border-accent bg-accent-subtle/40 ring-1 ring-accent/30'
-        : 'border-border-subtle bg-surface hover:border-border-default hover:bg-surface-elevated/40'
-        }`}
+      className={`text-left rounded-[22px] p-5 border transition-colors flex flex-col justify-between gap-4 ${
+        selected
+          ? 'border-[var(--primary)] bg-[var(--primary-bg)]/45 ring-2 ring-[var(--primary-tint)]'
+          : 'border-[var(--border)] bg-[var(--surface)] hover:border-[var(--border-strong)]'
+      }`}
     >
-      {/* Miniature CampusOS Interface Frame */}
       <div
-        className={`w-full h-32 rounded-lg border overflow-hidden flex ${bgApp} ${isDark ? 'border-white/15' : 'border-slate-300/80'
-          }`}
         aria-hidden="true"
+        className={`w-full h-28 rounded-[14px] border overflow-hidden flex ${
+          isDark
+            ? 'bg-[#14151C] border-[#2B2E3D]'
+            : isSystem
+            ? 'bg-gradient-to-r from-[#F6F1E7] via-[#F6F1E7] to-[#14151C] border-[var(--border-strong)]'
+            : 'bg-[#F6F1E7] border-[#E8E0CF]'
+        }`}
       >
-        {/* Mini Sidebar */}
-        <div className={`w-14 border-r p-2 flex flex-col justify-between shrink-0 ${bgSidebar}`}>
-          <div className="space-y-1.5">
-            <div className="flex items-center space-x-1 pb-1">
-              <div className={`w-2.5 h-2.5 rounded-sm ${accentBg}`} />
-              <div className={`h-1.5 w-6 rounded-full ${textPri} opacity-80`} />
-            </div>
-            <div className={`h-3 rounded px-1 flex items-center border ${accentTint}`}>
-              <div className={`w-1.5 h-1.5 rounded-full ${accentBg} mr-1`} />
-              <div className={`h-1 w-6 rounded-full ${textPri} opacity-90`} />
-            </div>
-            <div className="h-2.5 px-1 flex items-center">
-              <div className={`w-1.5 h-1.5 rounded-full ${textSec} opacity-70 mr-1`} />
-              <div className={`h-1 w-5 rounded-full ${textSec} opacity-60`} />
-            </div>
-            <div className="h-2.5 px-1 flex items-center">
-              <div className={`w-1.5 h-1.5 rounded-full ${textSec} opacity-70 mr-1`} />
-              <div className={`h-1 w-6 rounded-full ${textSec} opacity-60`} />
-            </div>
-          </div>
-          <div className="flex items-center space-x-1 pt-1">
-            <div className={`w-2.5 h-2.5 rounded-full ${accentTint}`} />
-            <div className={`h-1 w-5 rounded-full ${textSec} opacity-70`} />
-          </div>
+        <div
+          className={`w-12 border-r p-2 flex flex-col gap-1.5 ${
+            isDark ? 'bg-[#1D1F2A] border-[#2B2E3D]' : 'bg-[#FFFFFF] border-[#E8E0CF]'
+          }`}
+        >
+          <div className="w-4 h-4 rounded-[6px] bg-[#E8A33D]" />
+          <div className={`h-2.5 rounded-full ${isDark ? 'bg-[#8E9BFF]' : 'bg-[#2F3A8F]'}`} />
+          <div className={`h-2 rounded-full opacity-40 ${isDark ? 'bg-[#A5A4AE]' : 'bg-[#5B5A63]'}`} />
+          <div className={`h-2 rounded-full opacity-40 ${isDark ? 'bg-[#A5A4AE]' : 'bg-[#5B5A63]'}`} />
         </div>
-
-        {/* Mini Main Workspace */}
         <div className="flex-1 p-2.5 flex flex-col justify-between">
-          <div className={`rounded-md border p-2 ${bgCard}`}>
-            <div className={`h-1.5 w-16 rounded-full ${textPri} opacity-90`} />
-            <div className={`h-1 w-24 rounded-full ${textSec} opacity-60 mt-1.5`} />
+          <div
+            className={`rounded-[10px] border p-2 ${
+              isDark ? 'bg-[#1D1F2A] border-[#2B2E3D]' : 'bg-[#FFFFFF] border-[#E8E0CF]'
+            }`}
+          >
+            <div className={`h-2 w-16 rounded-full ${isDark ? 'bg-[#F2EFE8]' : 'bg-[#1C1B22]'}`} />
+            <div
+              className={`h-1.5 w-24 rounded-full mt-1.5 opacity-60 ${
+                isDark ? 'bg-[#A5A4AE]' : 'bg-[#5B5A63]'
+              }`}
+            />
           </div>
           <div className="grid grid-cols-2 gap-1.5">
-            <div className={`rounded-md border p-1.5 space-y-1.5 ${bgCard}`}>
-              <div className={`h-1 w-8 rounded-full ${textSec} opacity-70`} />
-              <div className={`h-1.5 w-full rounded-full ${bgElev} overflow-hidden`}>
-                <div className={`h-full w-3/4 rounded-full ${accentBg}`} />
-              </div>
-            </div>
-            <div className={`rounded-md border p-1.5 space-y-1 ${bgCard}`}>
-              <div className={`h-1 w-10 rounded-full ${textSec} opacity-70`} />
-              <div className={`h-1.5 w-6 rounded-full ${textPri} opacity-80`} />
-            </div>
+            <div
+              className={`h-7 rounded-[10px] border ${
+                isDark ? 'bg-[#1D1F2A] border-[#2B2E3D]' : 'bg-[#FFFFFF] border-[#E8E0CF]'
+              }`}
+            />
+            <div
+              className={`h-7 rounded-[10px] border ${
+                isDark ? 'bg-[#1D1F2A] border-[#2B2E3D]' : 'bg-[#FFFFFF] border-[#E8E0CF]'
+              }`}
+            />
           </div>
         </div>
       </div>
 
-      {/* Label & Active Badge */}
-      <div className="mt-2.5 flex items-center justify-between gap-2">
+      <div className="flex items-center justify-between gap-2">
         <div>
-          <p className="text-xs font-medium text-txt-primary">
-            {isDark ? 'Dark Theme' : 'Light Theme'}
-          </p>
-          <p className="text-[11px] text-txt-secondary">
-            {isDark ? 'Graphite surfaces for low-light focus' : 'Crisp daylight surfaces'}
-          </p>
+          <div className="text-[15px] font-semibold text-[var(--ink)]">{label}</div>
+          <div className="text-[13px] text-[var(--muted)]">{desc}</div>
         </div>
-        {selected ? (
-          <span className="inline-flex items-center space-x-1 px-2 py-0.5 rounded-full text-[10px] font-medium bg-accent text-white shrink-0">
-            <Check className="w-2.5 h-2.5" />
-            <span>Active</span>
-          </span>
-        ) : (
-          <span className="text-[11px] text-txt-muted group-hover:text-txt-primary transition-colors">
-            Select
+        {selected && (
+          <span className="w-6 h-6 rounded-full bg-[var(--primary)] text-[var(--primary-ink)] flex items-center justify-center shrink-0">
+            <Check className="w-3.5 h-3.5" strokeWidth={2.5} />
           </span>
         )}
       </div>
@@ -173,15 +141,15 @@ const ThemeMiniPreview: React.FC<ThemePreviewProps> = ({ mode, selected, onSelec
 export const SettingsPage: React.FC<SettingsPageProps> = ({
   settings,
   currentTheme,
+  profileData = null,
   semesters = [],
   viewedSemesterId = null,
   activeSection = null,
   playfulMessagesEnabled = true,
-  previousPageLabel = 'Workspace',
   onSelectSection,
-  onBack,
   onToggleTheme,
   onTogglePlayfulMessages,
+  onOpenAvatarPicker,
   onUpdateSettings,
   onResetDemoData,
   onLaunchOnboarding,
@@ -281,29 +249,6 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
     switchSectionDirect(next);
   };
 
-  const requestBack = () => {
-    if (!onBack) return;
-    if (isSectionDirty) {
-      setPendingTransition(() => () => {
-        onBack();
-      });
-      return;
-    }
-    onBack();
-  };
-
-  const handleTabKeyDown = (e: React.KeyboardEvent, idx: number) => {
-    if (e.key === 'ArrowDown' || e.key === 'ArrowRight') {
-      e.preventDefault();
-      const next = SETTINGS_NAV[(idx + 1) % SETTINGS_NAV.length].id;
-      requestSectionChange(next);
-    } else if (e.key === 'ArrowUp' || e.key === 'ArrowLeft') {
-      e.preventDefault();
-      const prev = SETTINGS_NAV[(idx - 1 + SETTINGS_NAV.length) % SETTINGS_NAV.length].id;
-      requestSectionChange(prev);
-    }
-  };
-
   const loadBackupState = async () => {
     try {
       const [cfg, hist] = await Promise.all([api.backup.config(), api.backup.history()]);
@@ -366,12 +311,11 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
   const handleSavePreferences = async () => {
     setSavingPrefs(true);
     try {
-      await api.profile.update(profile);
-      setSavedProfileJson(JSON.stringify(profile));
       await onUpdateSettings({
-        attendance_threshold: String(profile.attendance_target),
+        week_start: settings.week_start || 'monday',
+        playful_messages: String(playfulMessagesEnabled),
       });
-      success('Preferences updated', 'Your workspace preferences have been saved.');
+      success('Preferences updated', 'Your personal workspace preferences have been saved.');
     } catch (err: any) {
       error('Failed to update preferences', err.message);
     } finally {
@@ -449,128 +393,105 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
   };
 
   return (
-    <div className="p-4 sm:p-6 max-w-5xl mx-auto space-y-4">
-      {/* Top Bar */}
-      <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-border-subtle">
-        <div className="flex items-center space-x-3">
-          {onBack && (
-            <button
-              type="button"
-              onClick={requestBack}
-              className="h-8 px-2.5 rounded-lg border border-border-subtle bg-surface hover:bg-surface-elevated text-xs font-medium text-txt-primary inline-flex items-center space-x-1.5 transition-colors"
-            >
-              <ArrowLeft className="w-3.5 h-3.5 text-txt-secondary" />
-              <span>Back to {previousPageLabel}</span>
-            </button>
-          )}
-          <div>
-            <h2 className="text-lg font-semibold text-txt-primary tracking-tight leading-tight">
-              Settings
-            </h2>
-            <p className="text-xs text-txt-secondary">
-              Local workspace configuration
-            </p>
-          </div>
-        </div>
+    <div className="space-y-6">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <SegmentedTabs
+          activeId={currentSection}
+          onChange={requestSectionChange}
+          ariaLabel="Settings sections"
+          tabs={[
+            { id: 'profile', label: 'Profile' },
+            { id: 'appearance', label: 'Appearance' },
+            { id: 'preferences', label: 'Preferences' },
+            { id: 'backup', label: 'Backup & Recovery' },
+            { id: 'about', label: 'About CampusOS' },
+          ]}
+        />
 
         {onLaunchOnboarding && (
-          <button
-            type="button"
-            onClick={onLaunchOnboarding}
-            className="h-8 px-3 rounded-lg border border-border-subtle bg-surface hover:bg-surface-elevated text-txt-primary text-xs font-medium inline-flex items-center gap-1.5 transition-colors"
-          >
-            <Sparkles className="w-3.5 h-3.5 text-accent-text" />
+          <Button variant="secondary" size="compact" onClick={onLaunchOnboarding}>
+            <Sparkles className="w-3.5 h-3.5 text-[var(--primary)]" />
             <span>Revisit Setup Wizard</span>
-          </button>
+          </Button>
         )}
       </div>
 
-      {/* Native Desktop Two-Pane Layout */}
-      <div className="flex flex-col md:flex-row gap-5 items-start">
-        {/* Secondary Settings Navigation */}
-        <nav
-          role="tablist"
-          aria-label="Settings sections"
-          aria-orientation="vertical"
-          className="w-full md:w-52 shrink-0 flex md:flex-col gap-1 overflow-x-auto md:overflow-visible pb-1 md:pb-0"
-        >
-          {SETTINGS_NAV.map((item, idx) => {
-            const Icon = item.icon;
-            const selected = currentSection === item.id;
-            return (
-              <button
-                key={item.id}
-                type="button"
-                role="tab"
-                id={`settings-tab-${item.id}`}
-                aria-selected={selected}
-                aria-controls={`settings-panel-${item.id}`}
-                onClick={() => requestSectionChange(item.id)}
-                onKeyDown={(e) => handleTabKeyDown(e, idx)}
-                className={`relative flex items-center space-x-2.5 px-3 py-2 rounded-lg text-left transition-colors shrink-0 md:w-full border ${selected
-                  ? 'bg-accent-subtle text-txt-primary border-accent/25 font-medium'
-                  : 'text-txt-secondary hover:text-txt-primary hover:bg-surface-elevated/70 border-transparent'
-                  }`}
-              >
-                {selected && (
-                  <span
-                    aria-hidden="true"
-                    className="hidden md:block absolute left-0 top-1.5 bottom-1.5 w-[2.5px] rounded-r bg-accent"
-                  />
-                )}
-                <Icon className={`w-4 h-4 shrink-0 ${selected ? 'text-accent-text' : 'text-txt-secondary'}`} />
-                <div className="min-w-0">
-                  <div className="text-xs leading-tight">{item.label}</div>
-                  <div className="hidden md:block text-[10.5px] text-txt-muted truncate mt-0.5">
-                    {item.description}
-                  </div>
-                </div>
-              </button>
-            );
-          })}
-        </nav>
-
-        {/* Active Section Content Panel */}
-        <div
-          role="tabpanel"
-          id={`settings-panel-${currentSection}`}
-          aria-labelledby={`settings-tab-${currentSection}`}
-          className="flex-1 w-full min-w-0"
-        >
+      {/* Active Section Content Panel */}
+      <div
+        role="tabpanel"
+        id={`settings-panel-${currentSection}`}
+        aria-labelledby={`settings-tab-${currentSection}`}
+        className="w-full min-w-0"
+      >
           {/* SECTION 1: PROFILE */}
           {currentSection === 'profile' && (
-            <div className="app-panel rounded-xl p-5 space-y-4">
-              <div className="flex items-center justify-between pb-3 border-b border-border-subtle">
-                <div>
-                  <h3 className="text-sm font-medium text-txt-primary">Student Profile</h3>
-                  <p className="text-xs text-txt-secondary mt-0.5">
-                    Personal identity and institutional details used across your workspace
-                  </p>
-                </div>
-                {isProfileDirty && (
-                  <span className="text-[11px] font-medium px-2 py-0.5 rounded bg-semantic-warning-subtle text-semantic-warning">
+            <Card
+              title="Student profile"
+              headerRight={
+                isProfileDirty ? (
+                  <span className="text-[12px] font-semibold px-2.5 py-1 rounded-full bg-[var(--warn-bg)] text-[var(--warn)]">
                     Unsaved changes
                   </span>
+                ) : undefined
+              }
+            >
+              <div className="flex flex-wrap items-center gap-4 pb-5 mb-5 border-b border-[var(--border)]">
+                <div className="relative">
+                  <ProfileAvatar
+                    name={profile.preferred_name?.trim() || profile.full_name || 'Student'}
+                    avatarMode={profileData?.avatar_mode ?? profile.avatar_mode ?? 'initials'}
+                    avatarId={profileData?.avatar_id ?? profile.avatar_id}
+                    avatarInitialsColor={
+                      profileData?.avatar_initials_color ?? profile.avatar_initials_color ?? '#2F3A8F'
+                    }
+                    avatarImageData={profileData?.avatar_image_data ?? profile.avatar_image_data}
+                    size="xl"
+                  />
+                  {onOpenAvatarPicker && (
+                    <button
+                      type="button"
+                      onClick={onOpenAvatarPicker}
+                      aria-label="Change profile picture"
+                      title="Change profile picture"
+                      className="absolute -bottom-1 -right-1 w-8 h-8 rounded-full bg-[var(--primary)] text-[var(--primary-ink)] border-2 border-[var(--surface)] flex items-center justify-center hover:opacity-90 transition-opacity shadow-sm"
+                    >
+                      <Camera className="w-3.5 h-3.5" />
+                    </button>
+                  )}
+                </div>
+                <div className="min-w-0 flex-1">
+                  <h4 className="text-[16px] font-semibold text-[var(--ink)] truncate">
+                    {profile.preferred_name?.trim() || profile.full_name || 'Student'}
+                  </h4>
+                  <p className="text-[13px] text-[var(--muted)] mt-0.5">
+                    Personal identity and institutional details used across your workspace.
+                  </p>
+                </div>
+                {onOpenAvatarPicker && (
+                  <Button variant="secondary" size="compact" onClick={onOpenAvatarPicker}>
+                    <Camera className="w-3.5 h-3.5" />
+                    <span>Change photo</span>
+                  </Button>
                 )}
               </div>
 
               <form onSubmit={handleSaveProfile} className="space-y-4">
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
                   <div>
-                    <label className="block text-xs font-medium text-txt-secondary mb-1">
-                      Full Name <span className="text-semantic-danger">*</span>
+                    <label className="block text-[13px] font-semibold text-[var(--ink-2)] mb-1.5">
+                      Full Name <span className="text-[var(--risk)]">*</span>
                     </label>
                     <input
                       type="text"
                       required
                       value={profile.full_name}
                       onChange={(e) => setProfile({ ...profile, full_name: e.target.value })}
-                      className="w-full px-3 py-1.5 text-xs app-input rounded-lg"
+                      className="w-full px-3.5 text-[14px] app-input"
                     />
                   </div>
 
                   <div>
-                    <label className="block text-xs font-medium text-txt-secondary mb-1">
+                    <label className="block text-[13px] font-semibold text-[var(--ink-2)] mb-1.5">
                       Preferred Name (Used in Greetings)
                     </label>
                     <input
@@ -715,92 +636,64 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                   </div>
                 </div>
 
-                <div className="flex items-center justify-between pt-3 border-t border-border-subtle">
-                  <span className="text-[11px] text-txt-muted">
+                <div className="flex items-center justify-between pt-4 border-t border-[var(--border)]">
+                  <span className="text-[12px] text-[var(--muted)]">
                     Stored locally on your device only.
                   </span>
-                  <button
-                    type="submit"
-                    disabled={saving}
-                    className="px-4 py-1.5 text-xs font-medium text-white bg-accent hover:bg-accent-hover rounded-lg transition-colors disabled:opacity-50"
-                  >
+                  <Button type="submit" size="compact" disabled={saving}>
                     {saving ? 'Saving...' : 'Save Profile Changes'}
-                  </button>
+                  </Button>
                 </div>
               </form>
-            </div>
+            </Card>
           )}
 
           {/* SECTION 2: APPEARANCE */}
           {currentSection === 'appearance' && (
-            <div className="app-panel rounded-xl p-5 space-y-4">
-              <div className="pb-3 border-b border-border-subtle">
-                <h3 className="text-sm font-medium text-txt-primary">Appearance</h3>
-                <p className="text-xs text-txt-secondary mt-0.5">
-                  Choose your preferred CampusOS surface theme. Changes apply immediately and persist across restarts.
-                </p>
-              </div>
+            <Card title="Appearance">
+              <p className="text-[14px] text-[var(--ink-2)] mb-5">
+                Choose your preferred CampusOS surface theme. Changes apply immediately and persist across restarts.
+              </p>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <ThemeMiniPreview
-                  mode="dark"
-                  selected={currentTheme === 'dark'}
-                  onSelect={() => onToggleTheme('dark')}
-                />
-                <ThemeMiniPreview
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
+                <ThemePreviewCard
                   mode="light"
+                  label="Light"
+                  desc="Warm paper default for daytime study"
                   selected={currentTheme === 'light'}
                   onSelect={() => onToggleTheme('light')}
                 />
+                <ThemePreviewCard
+                  mode="dark"
+                  label="Dark"
+                  desc="Deep slate surfaces for night focus"
+                  selected={currentTheme === 'dark'}
+                  onSelect={() => onToggleTheme('dark')}
+                />
+                <ThemePreviewCard
+                  mode="system"
+                  label="System"
+                  desc="Matches your Windows appearance"
+                  selected={currentTheme === 'system'}
+                  onSelect={() => onToggleTheme('system')}
+                />
               </div>
-            </div>
+            </Card>
           )}
 
           {/* SECTION 3: PREFERENCES */}
           {currentSection === 'preferences' && (
-            <div className="app-panel rounded-xl p-5 space-y-5">
-              <div className="pb-3 border-b border-border-subtle">
-                <h3 className="text-sm font-medium text-txt-primary">Preferences</h3>
-                <p className="text-xs text-txt-secondary mt-0.5">
-                  Configure attendance targets, calendar week layout, and dashboard behaviour
-                </p>
-              </div>
+            <Card title="Workspace preferences">
+              <p className="text-[14px] text-[var(--ink-2)] mb-5">
+                Personalise your calendar week layout and dashboard messages. Academic thresholds and grading rules live under Setup &gt; Rules.
+              </p>
 
               <div className="space-y-4">
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                  <div className="p-3.5 rounded-lg bg-surface-elevated/50 border border-border-subtle space-y-2">
-                    <div className="flex items-center justify-between">
-                      <label
-                        htmlFor="pref-attendance-threshold"
-                        className="text-xs font-medium text-txt-primary"
-                      >
-                        Default Attendance Threshold
-                      </label>
-                      <span className="text-xs font-mono tabular-nums font-semibold text-accent-text">
-                        {profile.attendance_target}%
-                      </span>
-                    </div>
-                    <input
-                      id="pref-attendance-threshold"
-                      type="range"
-                      min="50"
-                      max="95"
-                      step="1"
-                      value={profile.attendance_target}
-                      onChange={(e) =>
-                        setProfile({ ...profile, attendance_target: parseFloat(e.target.value) })
-                      }
-                      className="w-full accent-accent"
-                    />
-                    <p className="text-[11px] text-txt-secondary">
-                      Subjects below this threshold show attendance alerts unless overridden per course.
-                    </p>
-                  </div>
-
-                  <div className="p-3.5 rounded-lg bg-surface-elevated/50 border border-border-subtle space-y-2">
+                  <div className="p-4 rounded-[16px] bg-[var(--surface-soft)] border border-[var(--border)] space-y-2">
                     <label
                       htmlFor="pref-week-start"
-                      className="block text-xs font-medium text-txt-primary"
+                      className="block text-[13px] font-semibold text-[var(--ink)]"
                     >
                       Week Starts On
                     </label>
@@ -808,58 +701,59 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                       id="pref-week-start"
                       value={settings.week_start || 'monday'}
                       onChange={(e) => onUpdateSettings({ week_start: e.target.value })}
-                      className="w-full px-3 py-1.5 text-xs app-input rounded-lg"
+                      className="w-full px-3.5 text-[14px] app-input"
                     >
                       <option value="monday">Monday (ISO Standard)</option>
                       <option value="sunday">Sunday</option>
                     </select>
-                    <p className="text-[11px] text-txt-secondary">
+                    <p className="text-[12px] text-[var(--muted)]">
                       Used by the Calendar and Weekly Timetable views.
                     </p>
                   </div>
-                </div>
 
-                {/* Playful Dashboard Messages Toggle */}
-                <div className="p-3.5 rounded-lg bg-surface-elevated/50 border border-border-subtle flex items-center justify-between gap-4">
-                  <div>
-                    <label
-                      htmlFor="pref-playful-messages"
-                      className="text-xs font-medium text-txt-primary block"
-                    >
-                      Playful Messages
-                    </label>
-                    <p className="text-[11px] text-txt-secondary mt-0.5">
-                      Show witty, context-aware supporting lines beneath your Dashboard greeting.
-                    </p>
-                  </div>
-                  <button
-                    id="pref-playful-messages"
-                    type="button"
-                    role="switch"
-                    aria-checked={playfulMessagesEnabled}
-                    onClick={() => onTogglePlayfulMessages?.(!playfulMessagesEnabled)}
-                    className={`relative inline-flex h-5 w-9 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors focus:outline-none ${playfulMessagesEnabled ? 'bg-accent' : 'bg-border-default'
+                  <div className="p-4 rounded-[16px] bg-[var(--surface-soft)] border border-[var(--border)] flex items-center justify-between gap-4">
+                    <div>
+                      <label
+                        htmlFor="pref-playful-messages"
+                        className="text-[13px] font-semibold text-[var(--ink)] block"
+                      >
+                        Playful Messages
+                      </label>
+                      <p className="text-[12px] text-[var(--muted)] mt-1">
+                        Show witty, context-aware supporting lines beneath your Today greeting.
+                      </p>
+                    </div>
+                    <button
+                      id="pref-playful-messages"
+                      type="button"
+                      role="switch"
+                      aria-checked={playfulMessagesEnabled}
+                      onClick={() => onTogglePlayfulMessages?.(!playfulMessagesEnabled)}
+                      className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors focus:outline-none ${
+                        playfulMessagesEnabled ? 'bg-[var(--primary)]' : 'bg-[var(--border-strong)]'
                       }`}
-                  >
-                    <span
-                      className={`pointer-events-none inline-block h-4 w-4 transform rounded-full bg-white shadow transition-transform ${playfulMessagesEnabled ? 'translate-x-4' : 'translate-x-0'
+                    >
+                      <span
+                        className={`pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow transition-transform ${
+                          playfulMessagesEnabled ? 'translate-x-5' : 'translate-x-0'
                         }`}
-                    />
-                  </button>
+                      />
+                    </button>
+                  </div>
                 </div>
 
-                <div className="flex justify-end pt-2 border-t border-border-subtle">
-                  <button
+                <div className="flex justify-end pt-3 border-t border-[var(--border)]">
+                  <Button
                     type="button"
+                    size="compact"
                     disabled={savingPrefs}
                     onClick={handleSavePreferences}
-                    className="px-4 py-1.5 text-xs font-medium text-white bg-accent hover:bg-accent-hover rounded-lg transition-colors disabled:opacity-50"
                   >
                     {savingPrefs ? 'Saving...' : 'Save Preferences'}
-                  </button>
+                  </Button>
                 </div>
               </div>
-            </div>
+            </Card>
           )}
 
           {/* SECTION 4: BACKUP & RECOVERY */}
@@ -1288,7 +1182,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                   </div>
                   <div className="p-3 rounded-lg bg-surface-elevated border border-border-subtle">
                     <span className="text-txt-secondary block">Storage Engine</span>
-                    <span className="text-txt-primary font-medium mt-0.5 block">Local SQLite (Schema v6)</span>
+                    <span className="text-txt-primary font-medium mt-0.5 block">Local SQLite (Schema v7)</span>
                   </div>
                   <div className="p-3 rounded-lg bg-surface-elevated border border-border-subtle">
                     <span className="text-txt-secondary block">Privacy &amp; Network</span>
@@ -1316,7 +1210,6 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
             </div>
           )}
         </div>
-      </div>
 
       {/* Semester Import Preview Modal */}
       {semImportPreview && (

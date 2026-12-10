@@ -15,6 +15,7 @@ import {
   isMigrationNoticeDismissed,
 } from '../utils/migrationNotice';
 import { Sidebar } from '../components/Sidebar';
+import { ProfileAvatar } from '../components/ProfileAvatar';
 import { DashboardPage } from '../pages/DashboardPage';
 import { SettingsPage } from '../pages/SettingsPage';
 import { ToastProvider } from '../components/Toast';
@@ -177,17 +178,55 @@ describe('Independent Settings Sections', () => {
       </ToastProvider>
     );
 
-    expect(screen.getByText('Dark Theme')).toBeTruthy();
-    expect(screen.getByText('Light Theme')).toBeTruthy();
+    expect(screen.getByText('Light')).toBeTruthy();
+    expect(screen.getByText('Dark')).toBeTruthy();
+    expect(screen.getByText('System')).toBeTruthy();
     expect(screen.queryByText('Save Profile Changes')).toBeNull();
 
     fireEvent.click(screen.getByRole('tab', { name: /About CampusOS/i }));
     expect(screen.getByText(/Design & Experience Update/i)).toBeTruthy();
+    expect(screen.getByText(/Schema v7/i)).toBeTruthy();
     expect(screen.getByText(/Offline-First & Local Data Privacy/i)).toBeTruthy();
-    expect(screen.queryByText('Dark Theme')).toBeNull();
+    expect(screen.queryByText('Warm paper default for daytime study')).toBeNull();
 
     fireEvent.click(screen.getByRole('tab', { name: /Preferences/i }));
     expect(screen.getByRole('switch')).toBeTruthy();
+    expect(screen.queryByLabelText(/Default Attendance Threshold/i)).toBeNull();
+  });
+});
+
+describe('Sidebar Settings Highlighting & ProfileAvatar', () => {
+  it('does not highlight Today when currentSection is null (Settings active)', () => {
+    render(
+      <Sidebar
+        currentSection={null}
+        isInSettings
+        onSelectSection={vi.fn()}
+        onOpenSettingsSection={vi.fn()}
+        onOpenAvatarPicker={vi.fn()}
+        studentName="Sam Droz"
+      />
+    );
+
+    const todayBtns = screen.getAllByRole('button', { name: /Today/i });
+    todayBtns.forEach((btn) => {
+      expect(btn.className).not.toContain('bg-[var(--primary)]');
+    });
+    const profileBtn = screen.getByTitle('Open profile & settings');
+    expect(profileBtn.className).toContain('bg-[var(--primary-bg)]');
+  });
+
+  it('renders ProfileAvatar for initials, builtin, and broken image fallback', () => {
+    const { rerender } = render(
+      <ProfileAvatar name="Sam Droz" avatarMode="initials" avatarInitialsColor="#2E7D5B" />
+    );
+    expect(screen.getByText('SD')).toBeTruthy();
+
+    rerender(<ProfileAvatar name="Sam Droz" avatarMode="builtin" avatarId="astronaut" />);
+    const img = screen.getByRole('img', { name: /Sam Droz profile picture/i }) as HTMLImageElement;
+    expect(img.getAttribute('src')).toBe('/avatars/astronaut.png');
+    fireEvent.error(img);
+    expect(screen.getByText('SD')).toBeTruthy();
   });
 });
 
