@@ -7,15 +7,15 @@ This document records all Antigravity skills inspected, activated, and applied d
 ## Phase 0: Repository Audit & Planning
 
 ### Skills Inspected & Activated
-1. **`/gravitas`** (`C:\Users\samdh\.gemini\config\skills\gravitas\SKILL.md`)
+1. **`/gravitas`** (`C:\Users\<user>\.gemini\config\skills\gravitas\SKILL.md`)
    - *Adopted:* Ground-before-mutating invariant, read-only Phase 0 reconnaissance, verification hierarchy (pytest, vitest, tsc, vite build, oxlint), factual reporting of observed tool output only.
-2. **`/ponytail-audit`** (`C:\Users\samdh\.gemini\config\plugins\ponytail\skills\ponytail-audit\SKILL.md`)
+2. **`/ponytail-audit`** (`C:\Users\<user>\.gemini\config\plugins\ponytail\skills\ponytail-audit\SKILL.md`)
    - *Adopted:* Concrete, evidence-backed audit findings grouped by severity (e.g., global `Subject.code` uniqueness, silent `.catch(() => [])` error swallowing in `App.tsx`, inconsistent CSRF enforcement, missing `icon.ico` build blocker, external Google Fonts `@import` in `index.css`).
-3. **`/ponytail-debt`** (`C:\Users\samdh\.gemini\config\plugins\ponytail\skills\ponytail-debt\SKILL.md`)
+3. **`/ponytail-debt`** (`C:\Users\<user>\.gemini\config\plugins\ponytail\skills\ponytail-debt\SKILL.md`)
    - *Adopted:* Scanned repository with `git grep` for `shortcut:` / `ponytail:` markers (`0` found — clean ledger).
-4. **`/gravitas-highstakes`** (`C:\Users\samdh\.gemini\config\skills\gravitas-highstakes\SKILL.md`)
+4. **`/gravitas-highstakes`** (`C:\Users\<user>\.gemini\config\skills\gravitas-highstakes\SKILL.md`)
    - *Adopted:* Tier-2 checkpoint discipline for database migration planning (`DATABASE_MIGRATION_PLAN.md`), pre-migration `sqlite3.Connection.backup()`, post-migration integrity checks, automatic rollback/restore path, and explicit user approval gate before mutating source code or schemas.
-5. **`/gravitas-python`** (`C:\Users\samdh\.gemini\config\skills\gravitas-python\SKILL.md`) & **`/gravitas-typescript`** (`C:\Users\samdh\.gemini\config\skills\gravitas-typescript\SKILL.md`)
+5. **`/gravitas-python`** (`C:\Users\<user>\.gemini\config\skills\gravitas-python\SKILL.md`) & **`/gravitas-typescript`** (`C:\Users\<user>\.gemini\config\skills\gravitas-typescript\SKILL.md`)
    - *Inspected for planning:* Checked environment tooling (`pytest`, `tsc`, `vitest`, `oxlint`). Note: `mypy`, `ruff`, and `eslint` are not installed in this repo (repo uses `oxlint` and `tsc -b`), so verification commands were adapted to the actual project toolchain.
 
 ### Conflicts & Resolutions

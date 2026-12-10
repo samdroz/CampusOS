@@ -249,7 +249,8 @@ jobs:
         if: startsWith(github.ref, 'refs/tags/')
         with:
           files: release_assets/*
-          name: CampusOS ${{ github.ref_name }} — The Academic Lifecycle Update
+          name: CampusOS ${{ github.ref_name }} — A More Personal Academic Workspace
           body_path: RELEASE_NOTES.md
           draft: false
           prerelease: false
+          make_latest: true

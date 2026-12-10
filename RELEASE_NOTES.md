@@ -1,79 +1,31 @@
-# CampusOS v1.1.0 — The Academic Lifecycle Update
+# CampusOS v1.2.0 — A More Personal Academic Workspace
 
 ## Release Overview
-CampusOS **v1.1.0 (The Academic Lifecycle Update)** significantly expands CampusOS from a single-semester academic organiser into a multi-semester academic productivity workspace designed to manage your entire degree—completely offline, on your own device, with zero telemetry, zero external APIs, and zero AI dependencies.
+CampusOS **v1.2.0 (A More Personal Academic Workspace)** delivers a comprehensive visual and functional upgrade built on the Warm Paper (Light) and Deep Slate (Dark) design system—100% offline, local-first, with zero telemetry, zero external APIs, and zero AI dependencies.
 
-> **Recommendation:** Before upgrading from v1.0.1, please export a JSON backup of your existing academic records (or verify your `%APPDATA%\CampusOS\campusos.db` file). CampusOS v1.1.0 also creates an automatic pre-migration SQLite backup before running schema migrations.
+> **Upgrading from v1.0.1 or v1.1.0:** Your existing `%APPDATA%\CampusOS\campusos.db` academic data is preserved automatically. CampusOS creates a verified pre-migration SQLite backup before upgrading the schema to version 9.
 
 ---
 
-## Multi-Semester Academic Management
-- Create, activate, browse, and archive semesters across your entire degree.
-- Distinguish between your **active semester** and the **semester currently being viewed**—viewing historical records never silently changes your active term.
-- Archived semesters are protected in read-only mode on both the frontend and backend until explicitly reopened.
-- Optionally copy selected subject definitions, timetable templates, or regulation assignments into a new semester without copying historical attendance or grades.
-- Record historical semesters with official GPA and credits without requiring full timetable or attendance history.
+## Key Highlights
 
-## Academic Rules Engine
-- Institution-independent **Basic** and **Advanced** configuration modes—no hardcoded university regulations.
-- Configure custom letter grades, grade-point mappings, GPA/CGPA strategies, decimal precision, rounding methods, failed/repeated-subject policies, pass/fail and non-credit handling, and optional graduation credit targets.
-- Supports fractional subject credits (up to 3 decimal places).
-- Versioned regulation profiles prevent edits from silently altering historical semester calculations, and profiles can be shared offline as validated JSON (excluding personal student identifiers).
+### Redesigned 5-Category Workspace & Themes
+- Consolidated navigation into **Today**, **Classes**, **Work**, **Progress**, and **Setup**, with responsive desktop, tablet, and mobile layouts.
+- Warm Paper Light theme (`#F6F1E7`, `#2F3A8F`) and Deep Slate Dark theme (`#14151C`, `#8E9BFF`) with **System** sync and locally bundled **Space Grotesk** and **Inter** fonts.
+- Token-driven **motion system** with **System default**, **Full motion**, and **Reduced motion** settings under **Settings → Appearance**.
 
-## GPA and CGPA Management
-- Credit-weighted GPA and cumulative CGPA calculations using Decimal arithmetic (never unweighted averaging of semester GPAs).
-- Keeps manually entered **official** results separate from **calculated**, **approximate**, **incomplete**, and **simulated** results.
-- Full **Subject Result & Attempt History** preserving original, arrear, supplementary, repeated, and improvement attempts.
-- Isolated what-if GPA/CGPA simulator with clear simulation scope.
+### Profile Customisation
+- Choose from **20 built-in avatars**, upload and crop your own **custom profile photograph** locally, or customise your **initials** badge color.
 
-## Internal Marks Centre
-- Record internal assessments across 9 supported calculation strategies (`simple_average`, `weighted_average`, `best_n`, `sum_applicable`, `normalized`, `direct`, `threshold`, `completion`, `manual`) with category defaults and subject overrides.
-- Missing marks are never silently treated as zero.
-- Deterministic examination and internal marks predictor respecting official internal scores and separate internal, external, and overall passing requirements.
+### Fully Customisable Period Schedules
+- Add, remove, rename, reorder, duplicate, and insert class periods and breaks with a **Quick Schedule Builder** (`30m`–`90m` presets), **Auto-align timings**, and optional sequential shifting.
+- Configure **semester-specific schedules**, **day-specific overrides** (such as shorter Saturday schedules), and **non-teaching days**, with conflict checks and reassignment before modifying periods used by existing classes.
 
-## Attendance Predictor
-- Configurable default and subject-specific attendance thresholds, plus excused and cancelled class policies.
-- Calculates exact attendance percentage, safe consecutive absences, consecutive classes needed to recover, and what-if simulations that automatically invalidate when underlying records change.
+### Fully Customisable Internal Assessment System
+- Define custom assessment components (e.g., three internal exams without assignments, quizzes with varying max marks, or lab + viva structures) at **Semester Default**, **Subject Category**, or **Individual Subject** scope.
+- Includes 8 editable starter templates, custom saved templates, **Manual Final Marks mode**, and calculation strategies (`Sum`, `Normalised Average`, `Weighted Average`, `Best N`, `Highest Score`, `Manual`) integrated with the **Marks Predictor** and **Backup/Restore**.
+- Removing components with recorded marks offers archiving (preserving scores) or explicit confirmation.
 
-## Unified Calendar
-- Monthly, time-based Weekly, and Agenda views aggregating semester-bounded timetable sessions, assignments, examinations, internal assessments, holidays, and personal events.
-- Continuous horizontal multi-day event bars across calendar weeks, clickable dates for quick event creation, and deep links to originating records.
-
-## Academic Health and Historical Analytics
-- Deterministic **Academic Risk Dashboard** explaining attendance deficits, overdue work, upcoming exams, unachievable targets, and unresolved arrears with actionable navigation.
-- **Historical Analytics** with locally rendered charts for semester GPA trends, cumulative CGPA progression, credit completion, assignment stats, and subject-wise attendance in both Dark and Light themes.
-
-## Backup and Recovery
-- Versioned full JSON and SQLite backups with SHA-256 verification and SQLite integrity checks.
-- Pre-migration and pre-restore safety backups, configurable startup auto-backups with retention rules (manual backups are protected from auto-pruning), and single-semester export/import with conflict preview.
-
-## Redesigned Interface and New Branding
-- New minimalist CampusOS stacked-layers application icon across the Windows installer, launcher, taskbar, shortcuts, favicon, splash screen, onboarding, and About CampusOS.
-- Grouped sidebar navigation (`WORKSPACE`, `ACADEMICS`, `MANAGEMENT`) with simplified branding and a bottom-left profile popover.
-- Independent two-pane **Settings** workspace (`Profile`, `Appearance`, `Preferences`, `Backup & Recovery`, `About CampusOS`) with miniature Dark and Light theme previews and unsaved-change guards.
-- Balanced 3-column Dashboard layout for Upcoming Deadlines, Exam Countdown, and Today's Sessions with compact empty states and contextual actions.
-
-## Playful Dashboard Messages
-- Time-aware, properly capitalised greetings (`Good Morning`, `Good Afternoon`, `Good Evening`) paired with 138 original, emoji-free, context-aware supporting messages selected deterministically offline.
-- Configurable via the **Playful Messages** toggle under **Settings → Preferences** (enabled by default).
-
-## Bug Fixes and Reliability Improvements
-- Fixed examination predictor handling when official internal marks are present or assessment marks are missing.
-- Fixed attendance simulator stale-state invalidation and above-threshold margin messaging.
-- Fixed calendar multi-day event date alignment and dark-mode analytics chart axis contrast.
-- Fixed one-time v1.1.0 migration banner dismissal persistence across navigation, restarts, and reinstalls.
-- Fixed Windows installer stale asset cleanup (`RMDir /r "$INSTDIR\frontend"`) and `Cache-Control: no-store` HTML headers.
-
-## Installation and Upgrade Instructions
-1. Close any running CampusOS window.
-2. Download `CampusOS_1.1.0_Setup.exe` (and optionally verify its SHA-256 checksum against `CampusOS_1.1.0_Setup.exe.sha256`).
-3. Run `CampusOS_1.1.0_Setup.exe` and launch CampusOS from the Start Menu or Desktop shortcut.
-4. Existing v1.0.1 users: your database (`%APPDATA%\CampusOS\campusos.db`) is automatically backed up and migrated to Schema v5 on first launch.
-
-## Privacy and Offline Operation
-CampusOS runs 100% offline on your Windows 10/11 device. All personal and academic records stay in `%APPDATA%\CampusOS\campusos.db` with loopback-only local API binding (`127.0.0.1`), CSRF protection, no cloud accounts, no AI/LLMs, and no telemetry.
-
-## Known Limitations
-- Automatic scheduled backups execute during application startup/operation when due rather than via a background Windows service while CampusOS is closed.
-- Windows installer binaries are not commercially EV-code-signed; Windows SmartScreen may prompt for confirmation on first run.
-- `frontend/src-tauri/` remains an auxiliary configuration and is not the production Windows release target.
+### Desktop Usability & Record Editing Fixes
+- Complete editing workflows for **calendar events**, **examinations** (from `Work > Exams`, `ExamDetail`, and `Classes > Calendar` linked entries without resetting syllabus topics), **assignments**, and **timetable slots**.
+- Desktop-friendly `DatePicker` (viewport-aware React portal with `DD/MM/YYYY` manual input) and `TimePicker` controls, plus custom right-click context menus in the calendar.

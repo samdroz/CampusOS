@@ -6,7 +6,7 @@ const CSRF = {
 };
 
 const SHOT_DIR =
-  'C:/Users/samdh/.gemini/antigravity/brain/98e30dfe-1663-4dc8-a8f2-d31f6c3a8562/scratch/screenshots_v120';
+  process.env.CAMPUSOS_SHOT_DIR || 'e2e-results/screenshots_v120';
 
 test.describe.serial('CampusOS v1.2.0 — End-to-End Acceptance Suite', () => {
   test('1. Onboarding completion, Light default theme, Dark/Light switching, and Today view', async ({ page }) => {

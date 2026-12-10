@@ -41,6 +41,7 @@ frontend/src-tauri/target/
 frontend/src-tauri/binaries/*.exe
 *.backup.json
 *.bak
+backups/
 backend_endpoint.txt
 backend_port.txt
 webview_cache/
