@@ -43,6 +43,16 @@
     --r-pill: 999px;
     --shadow-pop: 0 12px 32px rgba(28, 27, 34, 0.14);
 
+    /* Motion System Tokens */
+    --dur-instant: 90ms;
+    --dur-micro: 135ms;
+    --dur-standard: 190ms;
+    --dur-drawer: 240ms;
+    --dur-progress: 360ms;
+    --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+    --ease-in: cubic-bezier(0.4, 0, 1, 1);
+    --ease-standard: cubic-bezier(0.2, 0, 0, 1);
+
     /* Backward-compatible semantic aliases */
     --bg-app: var(--bg);
     --bg-surface: var(--surface);
@@ -116,6 +126,7 @@
     -moz-osx-font-smoothing: grayscale;
     min-height: 100vh;
     overflow-x: hidden;
+    transition: background-color var(--dur-standard) var(--ease-standard), color var(--dur-standard) var(--ease-standard);
   }
 
   h1, h2, .font-display {
@@ -148,7 +159,7 @@
   background-color: var(--surface);
   border: 1px solid var(--border);
   border-radius: var(--r-card);
-  transition: border-color 150ms ease-out, background-color 150ms ease-out;
+  transition: border-color var(--dur-micro) var(--ease-out), background-color var(--dur-standard) var(--ease-standard);
 }
 
 .app-card:hover {
@@ -221,8 +232,84 @@ textarea:focus-visible {
   }
 }
 
+@keyframes drawerSlideOut {
+  from {
+    transform: translateX(0);
+  }
+  to {
+    transform: translateX(100%);
+  }
+}
+
+@keyframes backdropFadeIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes backdropFadeOut {
+  from { opacity: 1; }
+  to { opacity: 0; }
+}
+
+@keyframes modalScaleIn {
+  from {
+    opacity: 0;
+    transform: translateY(6px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes modalScaleOut {
+  from {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: translateY(4px) scale(0.985);
+  }
+}
+
+@keyframes listItemEnter {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
 .animate-drawer-in {
-  animation: drawerSlideIn 180ms ease-out forwards;
+  animation: drawerSlideIn var(--dur-drawer) var(--ease-out) forwards;
+}
+
+.animate-drawer-out {
+  animation: drawerSlideOut var(--dur-standard) var(--ease-in) forwards;
+}
+
+.animate-backdrop-in {
+  animation: backdropFadeIn var(--dur-standard) var(--ease-out) forwards;
+}
+
+.animate-backdrop-out {
+  animation: backdropFadeOut var(--dur-micro) var(--ease-in) forwards;
+}
+
+.animate-modal-in {
+  animation: modalScaleIn var(--dur-standard) var(--ease-out) forwards;
+}
+
+.animate-modal-out {
+  animation: modalScaleOut var(--dur-micro) var(--ease-in) forwards;
+}
+
+.animate-list-in {
+  animation: listItemEnter var(--dur-micro) var(--ease-out) both;
 }
 
 @keyframes nav-page-exit {
@@ -236,25 +323,52 @@ textarea:focus-visible {
 }
 
 .animate-nav-exit {
-  animation: nav-page-exit 150ms ease-out forwards;
+  animation: nav-page-exit var(--dur-micro) var(--ease-in) forwards;
   pointer-events: none;
 }
 
 .animate-nav-enter {
-  animation: nav-page-enter 160ms ease-out forwards;
+  animation: nav-page-enter var(--dur-standard) var(--ease-out) forwards;
+}
+
+[data-motion="reduced"] .animate-drawer-in,
+[data-motion="reduced"] .animate-drawer-out,
+[data-motion="reduced"] .animate-backdrop-in,
+[data-motion="reduced"] .animate-backdrop-out,
+[data-motion="reduced"] .animate-modal-in,
+[data-motion="reduced"] .animate-modal-out,
+[data-motion="reduced"] .animate-list-in,
+[data-motion="reduced"] .animate-nav-exit,
+[data-motion="reduced"] .animate-nav-enter,
+[data-motion="reduced"] .app-skeleton {
+  animation: none !important;
+}
+
+[data-motion="reduced"] *,
+[data-motion="reduced"] *::before,
+[data-motion="reduced"] *::after {
+  animation-duration: 0.01ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.01ms !important;
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .animate-drawer-in,
-  .animate-nav-exit,
-  .animate-nav-enter,
-  .app-skeleton {
+  :root:not([data-motion="full"]) .animate-drawer-in,
+  :root:not([data-motion="full"]) .animate-drawer-out,
+  :root:not([data-motion="full"]) .animate-backdrop-in,
+  :root:not([data-motion="full"]) .animate-backdrop-out,
+  :root:not([data-motion="full"]) .animate-modal-in,
+  :root:not([data-motion="full"]) .animate-modal-out,
+  :root:not([data-motion="full"]) .animate-list-in,
+  :root:not([data-motion="full"]) .animate-nav-exit,
+  :root:not([data-motion="full"]) .animate-nav-enter,
+  :root:not([data-motion="full"]) .app-skeleton {
     animation: none !important;
   }
 
-  *,
-  *::before,
-  *::after {
+  :root:not([data-motion="full"]) *,
+  :root:not([data-motion="full"]) *::before,
+  :root:not([data-motion="full"]) *::after {
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;

@@ -12,7 +12,7 @@ from sqlalchemy.engine import Engine
 
 from backend.app.core.database import Base
 
-CURRENT_SCHEMA_VERSION = 7
+CURRENT_SCHEMA_VERSION = 8
 
 MIGRATION_CHECKSUM_001 = hashlib.sha256(b"001_v1_1_0_academic_lifecycle").hexdigest()
 MIGRATION_CHECKSUM_002 = hashlib.sha256(b"002_v1_1_0_academic_rules").hexdigest()
@@ -21,6 +21,7 @@ MIGRATION_CHECKSUM_004 = hashlib.sha256(b"004_v1_1_0_calendar_and_attendance").h
 MIGRATION_CHECKSUM_005 = hashlib.sha256(b"005_v1_1_0_backup_history").hexdigest()
 MIGRATION_CHECKSUM_006 = hashlib.sha256(b"006_v1_2_0_design_overhaul").hexdigest()
 MIGRATION_CHECKSUM_007 = hashlib.sha256(b"007_profile_avatar_customisation").hexdigest()
+MIGRATION_CHECKSUM_008 = hashlib.sha256(b"008_customisable_timetable_schedule").hexdigest()
 MIGRATION_CHECKSUMS: Dict[int, str] = {
     1: MIGRATION_CHECKSUM_001,
     2: MIGRATION_CHECKSUM_002,
@@ -29,6 +30,7 @@ MIGRATION_CHECKSUMS: Dict[int, str] = {
     5: MIGRATION_CHECKSUM_005,
     6: MIGRATION_CHECKSUM_006,
     7: MIGRATION_CHECKSUM_007,
+    8: MIGRATION_CHECKSUM_008,
 }
 
 
@@ -244,6 +246,7 @@ def _verify_v110_schema_and_integrity(conn: sqlite3.Connection) -> int:
         "calendar_events",
         "backup_history",
         "period_timings",
+        "semester_schedule_days",
         "semester_milestones",
         "notes",
         "settings",
@@ -320,6 +323,7 @@ def _record_all_baseline_migrations(conn: sqlite3.Connection) -> None:
         (5, "005_v1_1_0_backup_history", MIGRATION_CHECKSUM_005),
         (6, "006_v1_2_0_design_overhaul", MIGRATION_CHECKSUM_006),
         (7, "007_profile_avatar_customisation", MIGRATION_CHECKSUM_007),
+        (8, "008_customisable_timetable_schedule", MIGRATION_CHECKSUM_008),
     ):
         conn.execute(
             """
@@ -1791,6 +1795,66 @@ def _apply_007_profile_avatar(
         raise
 
 
+def _apply_008_customisable_timetable_schedule(
+    conn: sqlite3.Connection,
+    pre_step_hook: Optional[Callable[[str], None]] = None,
+    in_transaction: bool = False,
+    commit: bool = True,
+) -> None:
+    """
+    Executes migration 008 (v1.2.0 customisable timetable structure):
+    - Adds semester_id and day_of_week columns to period_timings.
+    - Creates semester_schedule_days table for non-teaching day configuration.
+    """
+    now_iso = datetime.utcnow().strftime("%Y-%m-%d %H:%M:%S.%f")
+    if not in_transaction:
+        conn.execute("PRAGMA foreign_keys=OFF")
+        conn.execute("BEGIN IMMEDIATE")
+
+    try:
+        cols = _get_columns(conn, "period_timings")
+        if "semester_id" not in cols:
+            conn.execute(
+                "ALTER TABLE period_timings ADD COLUMN semester_id INTEGER REFERENCES semesters(id) ON DELETE CASCADE"
+            )
+        if "day_of_week" not in cols:
+            conn.execute(
+                "ALTER TABLE period_timings ADD COLUMN day_of_week INTEGER"
+            )
+
+        conn.execute(
+            """
+            CREATE TABLE IF NOT EXISTS semester_schedule_days (
+                id INTEGER PRIMARY KEY,
+                semester_id INTEGER NOT NULL REFERENCES semesters(id) ON DELETE CASCADE,
+                day_of_week INTEGER NOT NULL,
+                is_non_teaching BOOLEAN NOT NULL DEFAULT 0,
+                CONSTRAINT uq_semester_schedule_day UNIQUE (semester_id, day_of_week)
+            )
+            """
+        )
+
+        if pre_step_hook:
+            pre_step_hook("before_record_version_8")
+
+        conn.execute(
+            """
+            INSERT INTO schema_migrations (version, name, checksum, applied_at)
+            VALUES (8, '008_customisable_timetable_schedule', ?, ?)
+            """,
+            (MIGRATION_CHECKSUM_008, now_iso),
+        )
+        if commit:
+            conn.execute("COMMIT")
+            conn.execute("PRAGMA foreign_keys=ON")
+    except Exception:
+        try:
+            conn.execute("ROLLBACK")
+        except sqlite3.Error:
+            pass
+        raise
+
+
 def _acquire_locked_backup_and_txn(
     db_path: Path,
     backup_dir: Optional[Path] = None,
@@ -2015,6 +2079,13 @@ def ensure_database_migrated(
                 )
             if current_version < 7:
                 _apply_007_profile_avatar(
+                    mig_conn,
+                    pre_step_hook=pre_step_hook,
+                    in_transaction=True,
+                    commit=False,
+                )
+            if current_version < 8:
+                _apply_008_customisable_timetable_schedule(
                     mig_conn,
                     pre_step_hook=pre_step_hook,
                     in_transaction=True,

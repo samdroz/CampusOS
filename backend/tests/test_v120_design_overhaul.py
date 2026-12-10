@@ -4,7 +4,7 @@ from backend.app.services.migration_service import CURRENT_SCHEMA_VERSION, ensur
 
 
 def test_v120_migration_006_and_new_endpoints(client, tmp_path):
-    assert CURRENT_SCHEMA_VERSION == 7
+    assert CURRENT_SCHEMA_VERSION == 8
 
     # Default period timings fallback
     res = client.get("/api/sessions/timings")

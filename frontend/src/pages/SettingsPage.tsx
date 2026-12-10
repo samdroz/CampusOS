@@ -19,6 +19,7 @@ import {
 import {
   BackupConfig,
   BackupHistoryEntry,
+  MotionPreference,
   Semester,
   SemesterImportPreview,
   SettingsMap,
@@ -46,6 +47,8 @@ interface SettingsPageProps {
   onSelectSection?: (section: SettingsSection) => void;
   onBack?: () => void;
   onToggleTheme: (theme: ThemeMode) => void;
+  motionPreference?: MotionPreference;
+  onChangeMotion?: (pref: MotionPreference) => void;
   onTogglePlayfulMessages?: (enabled: boolean) => void;
   onOpenAvatarPicker?: () => void;
   onUpdateSettings: (newSettings: Partial<SettingsMap>) => Promise<void>;
@@ -148,6 +151,8 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
   playfulMessagesEnabled = true,
   onSelectSection,
   onToggleTheme,
+  motionPreference = 'system',
+  onChangeMotion,
   onTogglePlayfulMessages,
   onOpenAvatarPicker,
   onUpdateSettings,
@@ -677,6 +682,48 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                   selected={currentTheme === 'system'}
                   onSelect={() => onToggleTheme('system')}
                 />
+              </div>
+
+              <div className="mt-6 pt-6 border-t border-[var(--border)]">
+                <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+                  <div>
+                    <h3 className="text-[14px] font-semibold text-[var(--ink)]">Motion &amp; transitions</h3>
+                    <p className="text-[13px] text-[var(--muted)] mt-0.5">
+                      Control interface transitions and micro-interactions. Applies immediately without restarting.
+                    </p>
+                  </div>
+                  <div
+                    role="radiogroup"
+                    aria-label="Motion preference"
+                    className="inline-flex items-center gap-1 p-1 rounded-full bg-[var(--surface-soft)] border border-[var(--border)] shrink-0"
+                  >
+                    {(
+                      [
+                        { id: 'system', label: 'System default' },
+                        { id: 'full', label: 'Full motion' },
+                        { id: 'reduced', label: 'Reduced motion' },
+                      ] as const
+                    ).map((opt) => {
+                      const active = motionPreference === opt.id;
+                      return (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          role="radio"
+                          aria-checked={active}
+                          onClick={() => onChangeMotion?.(opt.id)}
+                          className={`min-h-[34px] px-3.5 rounded-full text-[13px] font-medium transition-colors ${
+                            active
+                              ? 'bg-[var(--primary)] text-[var(--primary-ink)] font-semibold'
+                              : 'text-[var(--ink-2)] hover:text-[var(--ink)] hover:bg-[var(--surface-hover)]'
+                          }`}
+                        >
+                          {opt.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
               </div>
             </Card>
           )}

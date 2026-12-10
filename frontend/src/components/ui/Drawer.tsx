@@ -6,6 +6,7 @@ interface DrawerProps {
   onClose: () => void;
   title: string;
   subtitle?: string;
+  size?: 'default' | 'wide';
   children: React.ReactNode;
   footer?: React.ReactNode;
 }
@@ -15,6 +16,7 @@ export const Drawer: React.FC<DrawerProps> = ({
   onClose,
   title,
   subtitle,
+  size = 'default',
   children,
   footer,
 }) => {
@@ -72,9 +74,12 @@ export const Drawer: React.FC<DrawerProps> = ({
 
   if (!isOpen) return null;
 
+  const widthCls =
+    size === 'wide' ? 'w-full sm:w-[760px] lg:w-[880px]' : 'w-full sm:w-[440px]';
+
   return (
     <div
-      className="fixed inset-0 z-50 flex justify-end bg-black/40"
+      className="fixed inset-0 z-50 flex justify-end bg-black/40 animate-backdrop-in"
       role="dialog"
       aria-modal="true"
       aria-label={title}
@@ -84,7 +89,7 @@ export const Drawer: React.FC<DrawerProps> = ({
         ref={panelRef}
         onClick={(e) => e.stopPropagation()}
         style={{ boxShadow: 'var(--shadow-pop)' }}
-        className="w-full sm:w-[440px] max-w-full h-full bg-[var(--surface)] border-l border-[var(--border)] flex flex-col animate-drawer-in"
+        className={`${widthCls} max-w-full h-full bg-[var(--surface)] border-l border-[var(--border)] flex flex-col animate-drawer-in`}
       >
         <div className="px-6 py-5 border-b border-[var(--border)] flex items-start justify-between gap-4 shrink-0">
           <div className="min-w-0">

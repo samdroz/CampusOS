@@ -1,11 +1,13 @@
-import React, { useMemo, useState, useEffect } from 'react';
-import { Check, Plus, Trash2, Clock, Flag } from 'lucide-react';
+import React, { useMemo, useState } from 'react';
+import { Check, Plus, Trash2, Flag } from 'lucide-react';
 import {
   AcademicRegulationProfile,
   PeriodTiming,
+  ScheduleSessionReassignment,
   Semester,
   SemesterCreatePayload,
   SemesterMilestone,
+  SemesterSchedule,
   SemesterUpdatePayload,
   SettingsMap,
 } from '../types';
@@ -18,9 +20,9 @@ import {
   EmptyNotice,
   HeroCard,
   SegmentedTabs,
-  TimePicker,
 } from '../components/ui';
 import { ConfirmModal } from '../components/ConfirmModal';
+import { PeriodScheduleEditor } from '../components/PeriodScheduleEditor';
 import { AcademicRulesPage } from './AcademicRulesPage';
 
 export type SetupTab = 'semesters' | 'rules' | 'schedule';
@@ -33,8 +35,18 @@ interface SetupPageProps {
   regulationProfiles: AcademicRegulationProfile[];
   settings: SettingsMap;
   periodTimings?: PeriodTiming[];
+  semesterSchedule?: SemesterSchedule;
   milestones?: SemesterMilestone[];
   onSaveTimings?: (timings: PeriodTiming[]) => Promise<void>;
+  onSaveSchedule?: (payload: {
+    semester_id?: number | null;
+    day_of_week?: number | null;
+    timings?: PeriodTiming[];
+    clear_override?: boolean;
+    is_non_teaching?: boolean;
+    reassignments?: ScheduleSessionReassignment[];
+  }) => Promise<SemesterSchedule>;
+  onCopySemesterSchedule?: (sourceSemesterId: number, targetSemesterId: number) => Promise<SemesterSchedule>;
   onAddMilestone?: (title: string, targetDate?: string) => Promise<void>;
   onToggleMilestone?: (milestone: SemesterMilestone) => Promise<void>;
   onDeleteMilestone?: (id: number) => Promise<void>;
@@ -58,8 +70,11 @@ export const SetupPage: React.FC<SetupPageProps> = ({
   regulationProfiles,
   settings,
   periodTimings = [],
+  semesterSchedule,
   milestones = [],
   onSaveTimings,
+  onSaveSchedule,
+  onCopySemesterSchedule,
   onAddMilestone,
   onToggleMilestone,
   onDeleteMilestone,
@@ -74,15 +89,21 @@ export const SetupPage: React.FC<SetupPageProps> = ({
   onRefreshRegulations,
   onNotify,
 }) => {
-  const [timingsDraft, setTimingsDraft] = useState<PeriodTiming[]>(periodTimings);
-  const [savingTimings, setSavingTimings] = useState(false);
   const [newMilestoneTitle, setNewMilestoneTitle] = useState('');
   const [newMilestoneDate, setNewMilestoneDate] = useState('');
   const [savingMilestone, setSavingMilestone] = useState(false);
 
-  useEffect(() => {
-    setTimingsDraft(periodTimings);
-  }, [periodTimings]);
+  const effectiveSchedule: SemesterSchedule = useMemo(
+    () =>
+      semesterSchedule ?? {
+        semester_id: viewedSemester?.id ?? null,
+        default_timings: periodTimings,
+        day_overrides: {},
+        non_teaching_days: [],
+        effective_by_day: {},
+      },
+    [semesterSchedule, viewedSemester?.id, periodTimings]
+  );
   const activeSem = semesters.find((s) => s.is_current) || viewedSemester || semesters[0] || null;
   const otherSems = semesters.filter((s) => !activeSem || s.id !== activeSem.id);
 
@@ -393,116 +414,31 @@ export const SetupPage: React.FC<SetupPageProps> = ({
 
       {/* TAB 3: TIMINGS & MILESTONES */}
       {activeTab === 'schedule' && (
-        <div className="grid grid-cols-1 xl:grid-cols-2 gap-6 items-start">
-          <Card
-            title="Period timings"
-            headerRight={
-              onSaveTimings ? (
-                <Button
-                  size="compact"
-                  disabled={savingTimings}
-                  onClick={async () => {
-                    setSavingTimings(true);
-                    try {
-                      await onSaveTimings(timingsDraft);
-                      onNotify('success', 'Timings saved', 'Daily period slots updated.');
-                    } finally {
-                      setSavingTimings(false);
-                    }
-                  }}
-                >
-                  {savingTimings ? 'Saving...' : 'Save timings'}
-                </Button>
-              ) : undefined
-            }
-          >
-            <div className="space-y-3">
-              <p className="text-[13px] text-[var(--muted)]">
-                Configure your daily class periods and breaks used across Today and Classes.
-              </p>
-              {timingsDraft.map((row, idx) => (
-                <div
-                  key={idx}
-                  className="grid grid-cols-[1fr_92px_92px_96px_36px] gap-2 items-center"
-                >
-                  <input
-                    type="text"
-                    value={row.label}
-                    aria-label="Period label"
-                    onChange={(e) =>
-                      setTimingsDraft((prev) =>
-                        prev.map((x, i) => (i === idx ? { ...x, label: e.target.value } : x))
-                      )
-                    }
-                    className="px-3 text-[13px] app-input"
-                  />
-                  <TimePicker
-                    value={row.start_time}
-                    onChange={(hhmm) =>
-                      setTimingsDraft((prev) =>
-                        prev.map((x, i) => (i === idx ? { ...x, start_time: hhmm } : x))
-                      )
-                    }
-                    ariaLabel="Start time"
-                  />
-                  <TimePicker
-                    value={row.end_time}
-                    onChange={(hhmm) =>
-                      setTimingsDraft((prev) =>
-                        prev.map((x, i) => (i === idx ? { ...x, end_time: hhmm } : x))
-                      )
-                    }
-                    ariaLabel="End time"
-                  />
-                  <select
-                    value={row.kind}
-                    aria-label="Slot kind"
-                    onChange={(e) =>
-                      setTimingsDraft((prev) =>
-                        prev.map((x, i) =>
-                          i === idx
-                            ? { ...x, kind: e.target.value as 'class' | 'break' }
-                            : x
-                        )
-                      )
-                    }
-                    className="px-2 text-[13px] app-input"
-                  >
-                    <option value="class">Class</option>
-                    <option value="break">Break</option>
-                  </select>
-                  <button
-                    type="button"
-                    aria-label="Remove slot"
-                    onClick={() =>
-                      setTimingsDraft((prev) => prev.filter((_, i) => i !== idx))
-                    }
-                    className="w-9 h-9 rounded-[12px] flex items-center justify-center text-[var(--muted)] hover:text-[var(--risk)] hover:bg-[var(--risk-bg)] transition-colors"
-                  >
-                    <Trash2 className="w-4 h-4" />
-                  </button>
-                </div>
-              ))}
-              <Button
-                variant="secondary"
-                size="compact"
-                onClick={() =>
-                  setTimingsDraft((prev) => [
-                    ...prev,
-                    {
-                      label: `P${prev.length + 1}`,
-                      start_time: '09:00',
-                      end_time: '09:50',
-                      kind: 'class',
-                      sort_order: prev.length,
-                    },
-                  ])
-                }
-              >
-                <Clock className="w-4 h-4" />
-                <span>Add period slot</span>
-              </Button>
-            </div>
+        <div className="grid grid-cols-1 xl:grid-cols-[1.5fr_1fr] gap-6 items-start">
+          <Card title="Period schedule">
+            <PeriodScheduleEditor
+              schedule={effectiveSchedule}
+              semesters={semesters}
+              viewedSemester={viewedSemester}
+              isReadOnly={viewedSemester?.status === 'archived'}
+              onSaveSchedule={
+                onSaveSchedule ??
+                (async (payload) => {
+                  if (onSaveTimings && payload.timings) {
+                    await onSaveTimings(payload.timings);
+                  }
+                  return {
+                    ...effectiveSchedule,
+                    default_timings: payload.timings ?? effectiveSchedule.default_timings,
+                  };
+                })
+              }
+              onCopySemesterSchedule={
+                onCopySemesterSchedule ??
+                (async () => effectiveSchedule)
+              }
+              onNotify={onNotify}
+            />
           </Card>
 
           <Card title="Semester milestones">

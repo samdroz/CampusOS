@@ -484,11 +484,27 @@ class PeriodTiming(Base):
     __tablename__ = "period_timings"
 
     id = Column(Integer, primary_key=True, index=True)
+    semester_id = Column(Integer, ForeignKey("semesters.id", ondelete="CASCADE"), nullable=True, index=True)
+    day_of_week = Column(Integer, nullable=True, index=True)  # NULL = weekly default; 0..6 = day override
     label = Column(String(60), nullable=False)
     start_time = Column(String(10), nullable=False)  # HH:MM
     end_time = Column(String(10), nullable=False)    # HH:MM
     kind = Column(String(20), default="class", nullable=False)  # class | break
     sort_order = Column(Integer, default=0, nullable=False)
+
+
+class SemesterScheduleDay(Base):
+    """Per-semester weekday configuration (e.g. non-teaching days)."""
+
+    __tablename__ = "semester_schedule_days"
+    __table_args__ = (
+        UniqueConstraint("semester_id", "day_of_week", name="uq_semester_schedule_day"),
+    )
+
+    id = Column(Integer, primary_key=True, index=True)
+    semester_id = Column(Integer, ForeignKey("semesters.id", ondelete="CASCADE"), nullable=False, index=True)
+    day_of_week = Column(Integer, nullable=False)  # 0..6
+    is_non_teaching = Column(Boolean, default=False, nullable=False)
 
 
 class SemesterMilestone(Base):

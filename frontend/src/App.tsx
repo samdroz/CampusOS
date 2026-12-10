@@ -48,7 +48,9 @@ import {
   AttendanceRecord,
   OverallAttendanceSummary,
   Note,
+  MotionPreference,
   PeriodTiming,
+  SemesterSchedule,
   SemesterMilestone,
   SettingsMap,
   StudentProfile,
@@ -113,6 +115,30 @@ const MainApp: React.FC = () => {
     document.documentElement.classList.remove('dark', 'light');
     document.documentElement.classList.add(theme);
   }, [theme]);
+
+  const [motionPreference, setMotionPreference] = useState<MotionPreference>(() => {
+    try {
+      const saved = localStorage.getItem('campusos_motion');
+      if (saved === 'full' || saved === 'reduced' || saved === 'system') return saved;
+      return 'system';
+    } catch {
+      return 'system';
+    }
+  });
+
+  const handleChangeMotion = useCallback((pref: MotionPreference) => {
+    setMotionPreference(pref);
+    try {
+      localStorage.setItem('campusos_motion', pref);
+      document.documentElement.setAttribute('data-motion', pref);
+    } catch (e) {
+      console.error(e);
+    }
+  }, []);
+
+  useEffect(() => {
+    document.documentElement.setAttribute('data-motion', motionPreference);
+  }, [motionPreference]);
 
   const [currentPage, setCurrentPage] = useState<string>('today');
   const [previousPage, setPreviousPage] = useState<string>('today');
@@ -234,6 +260,13 @@ const MainApp: React.FC = () => {
   const [internalBreakdowns, setInternalBreakdowns] = useState<SubjectInternalBreakdown[]>([]);
   const [riskOverview, setRiskOverview] = useState<AcademicRiskOverview | null>(null);
   const [periodTimings, setPeriodTimings] = useState<PeriodTiming[]>([]);
+  const [semesterSchedule, setSemesterSchedule] = useState<SemesterSchedule>({
+    semester_id: null,
+    default_timings: [],
+    day_overrides: {},
+    non_teaching_days: [],
+    effective_by_day: {},
+  });
   const [milestones, setMilestones] = useState<SemesterMilestone[]>([]);
   const [profile, setProfile] = useState<StudentProfile | null>(null);
   const [settings, setSettings] = useState<SettingsMap>(defaultSettings);
@@ -376,6 +409,7 @@ const MainApp: React.FC = () => {
         bkList,
         riskResp,
         timingsResp,
+        scheduleResp,
         milestonesResp,
       ] = await Promise.all([
         capture('dashboard', () => api.dashboard.get(targetSemesterId, reqInit)),
@@ -426,6 +460,10 @@ const MainApp: React.FC = () => {
           if (isAbortError(e)) throw e;
           return [] as PeriodTiming[];
         }),
+        api.sessions.schedule(targetSemesterId, reqInit).catch((e) => {
+          if (isAbortError(e)) throw e;
+          return null as SemesterSchedule | null;
+        }),
         targetSemesterId !== null
           ? api.semesters.milestones(targetSemesterId, reqInit).catch((e) => {
               if (isAbortError(e)) throw e;
@@ -456,7 +494,12 @@ const MainApp: React.FC = () => {
       setInternalAssessments(assessList || []);
       setInternalBreakdowns(bkList || []);
       setRiskOverview(riskResp);
-      setPeriodTimings(timingsResp || []);
+      if (scheduleResp) {
+        setSemesterSchedule(scheduleResp);
+        setPeriodTimings(scheduleResp.default_timings || timingsResp || []);
+      } else {
+        setPeriodTimings(timingsResp || []);
+      }
       setMilestones(milestonesResp || []);
     } catch (err: any) {
       if (isAbortError(err)) return;
@@ -1094,6 +1137,7 @@ const MainApp: React.FC = () => {
                 isReadOnly={isViewedReadOnly}
                 sessions={sessions}
                 periodTimings={periodTimings}
+                semesterSchedule={semesterSchedule}
                 attendanceRecords={attendanceRecords}
                 milestones={milestones}
                 notes={notes}
@@ -1133,9 +1177,11 @@ const MainApp: React.FC = () => {
                   setClassesTab(t);
                 }}
                 viewedSemester={viewedSemester}
+                semesters={semesters}
                 subjects={subjects}
                 sessions={sessions}
                 periodTimings={periodTimings}
+                semesterSchedule={semesterSchedule}
                 assignments={assignments}
                 exams={exams}
                 notes={notes}
@@ -1149,9 +1195,24 @@ const MainApp: React.FC = () => {
                 onUpdateSession={handleUpdateSession}
                 onDeleteSession={handleDeleteSession}
                 onSaveTimings={async (timings) => {
-                  const saved = await api.sessions.saveTimings(timings);
+                  const saved = await api.sessions.saveTimings(timings, viewedSemester?.id ?? null);
                   setPeriodTimings(saved);
+                  await loadSemesterScopedData(viewedSemester?.id ?? null);
                   success('Period timings saved', 'Timetable schedule updated.');
+                }}
+                onSaveSchedule={async (payload) => {
+                  const saved = await api.sessions.saveSchedule(payload);
+                  setSemesterSchedule(saved);
+                  setPeriodTimings(saved.default_timings);
+                  await loadSemesterScopedData(viewedSemester?.id ?? null);
+                  return saved;
+                }}
+                onCopySemesterSchedule={async (srcId, dstId) => {
+                  const saved = await api.sessions.copySemesterSchedule(srcId, dstId);
+                  setSemesterSchedule(saved);
+                  setPeriodTimings(saved.default_timings);
+                  await loadSemesterScopedData(viewedSemester?.id ?? null);
+                  return saved;
                 }}
                 onCreateSubject={handleCreateSubject}
                 onUpdateSubject={handleUpdateSubject}
@@ -1243,10 +1304,26 @@ const MainApp: React.FC = () => {
                 regulationProfiles={regulationProfiles}
                 settings={settings}
                 periodTimings={periodTimings}
+                semesterSchedule={semesterSchedule}
                 milestones={milestones}
                 onSaveTimings={async (timings) => {
-                  const saved = await api.sessions.saveTimings(timings);
+                  const saved = await api.sessions.saveTimings(timings, viewedSemester?.id ?? null);
                   setPeriodTimings(saved);
+                  await loadSemesterScopedData(viewedSemester?.id ?? null);
+                }}
+                onSaveSchedule={async (payload) => {
+                  const saved = await api.sessions.saveSchedule(payload);
+                  setSemesterSchedule(saved);
+                  setPeriodTimings(saved.default_timings);
+                  await loadSemesterScopedData(viewedSemester?.id ?? null);
+                  return saved;
+                }}
+                onCopySemesterSchedule={async (srcId, dstId) => {
+                  const saved = await api.sessions.copySemesterSchedule(srcId, dstId);
+                  setSemesterSchedule(saved);
+                  setPeriodTimings(saved.default_timings);
+                  await loadSemesterScopedData(viewedSemester?.id ?? null);
+                  return saved;
                 }}
                 onAddMilestone={async (title, targetDate) => {
                   if (!viewedSemester?.id) return;
@@ -1305,6 +1382,8 @@ const MainApp: React.FC = () => {
                 onSelectSection={(sec) => setSettingsSection(sec)}
                 onBack={() => navigateToPage(previousPage || 'today')}
                 onToggleTheme={handleSelectTheme}
+                motionPreference={motionPreference}
+                onChangeMotion={handleChangeMotion}
                 onTogglePlayfulMessages={handleTogglePlayfulMessages}
                 onOpenAvatarPicker={() => setAvatarPickerOpen(true)}
                 onUpdateSettings={handleUpdateSettings}

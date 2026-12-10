@@ -13,6 +13,9 @@ import {
   UnifiedCalendarFeed,
   Note,
   PeriodTiming,
+  SemesterSchedule,
+  ScheduleAffectedSession,
+  ScheduleSessionReassignment,
   SemesterMilestone,
   SettingsMap,
   DashboardOverview,
@@ -434,10 +437,42 @@ export const api = {
         method: 'DELETE',
       }),
     timings: (options?: RequestInit) => request<PeriodTiming[]>('/sessions/timings', options),
-    saveTimings: (timings: PeriodTiming[]) =>
+    saveTimings: (timings: PeriodTiming[], semesterId?: number | null, dayOfWeek?: number | null) =>
       request<PeriodTiming[]>('/sessions/timings', {
         method: 'PUT',
-        body: JSON.stringify({ timings }),
+        body: JSON.stringify({ timings, semester_id: semesterId ?? undefined, day_of_week: dayOfWeek ?? undefined }),
+      }),
+    schedule: (semesterId?: number | null, options?: RequestInit) => {
+      const qs = semesterId != null ? `?semester_id=${semesterId}` : '';
+      return request<SemesterSchedule>(`/sessions/schedule${qs}`, options);
+    },
+    saveSchedule: (payload: {
+      semester_id?: number | null;
+      day_of_week?: number | null;
+      timings?: PeriodTiming[];
+      clear_override?: boolean;
+      is_non_teaching?: boolean;
+      reassignments?: ScheduleSessionReassignment[];
+    }) =>
+      request<SemesterSchedule>('/sessions/schedule', {
+        method: 'PUT',
+        body: JSON.stringify(payload),
+      }),
+    impactCheck: (payload: {
+      semester_id?: number | null;
+      day_of_week?: number | null;
+      timings: PeriodTiming[];
+      clear_override?: boolean;
+      is_non_teaching?: boolean;
+    }) =>
+      request<{ affected_sessions: ScheduleAffectedSession[] }>('/sessions/schedule/impact-check', {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      }),
+    copySemesterSchedule: (sourceSemesterId: number, targetSemesterId: number) =>
+      request<SemesterSchedule>('/sessions/schedule/copy-semester', {
+        method: 'POST',
+        body: JSON.stringify({ source_semester_id: sourceSemesterId, target_semester_id: targetSemesterId }),
       }),
   },
 

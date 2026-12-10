@@ -34,40 +34,58 @@ export const ConfirmModal: React.FC<ConfirmModalProps> = ({
   if (!isOpen) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 animate-fadeIn">
-      <div className="bg-surface border border-border-default rounded-xl max-w-md w-full p-5 shadow-xl animate-fadeIn">
-        <div className="flex items-start justify-between">
-          <div className="flex items-center space-x-2.5">
-            <div className={`p-2 rounded-lg ${isDanger ? 'bg-semantic-danger-subtle text-semantic-danger' : 'bg-accent-subtle text-accent'}`}>
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/45 animate-backdrop-in"
+      role="dialog"
+      aria-modal="true"
+      aria-label={title}
+      onClick={onCancel}
+    >
+      <div
+        onClick={(e) => e.stopPropagation()}
+        style={{ boxShadow: 'var(--shadow-pop)' }}
+        className="bg-[var(--surface)] border border-[var(--border)] rounded-[22px] max-w-md w-full p-6 animate-modal-in"
+      >
+        <div className="flex items-start justify-between gap-3">
+          <div className="flex items-center gap-3">
+            <div
+              className={`w-10 h-10 rounded-full flex items-center justify-center shrink-0 ${
+                isDanger
+                  ? 'bg-[var(--risk-bg)] text-[var(--risk)]'
+                  : 'bg-[var(--primary-bg)] text-[var(--primary)]'
+              }`}
+            >
               <AlertTriangle className="w-4 h-4" />
             </div>
-            <h3 className="text-sm font-medium text-txt-primary">{title}</h3>
+            <h3 className="font-display text-[16px] font-bold text-[var(--ink)]">{title}</h3>
           </div>
           <button
+            type="button"
             onClick={onCancel}
-            className="text-txt-muted hover:text-txt-primary transition-colors p-1 rounded-md hover:bg-surface-elevated"
+            aria-label="Close dialog"
+            className="w-9 h-9 rounded-full flex items-center justify-center text-[var(--muted)] hover:text-[var(--ink)] hover:bg-[var(--surface-hover)] transition-colors"
           >
             <X className="w-4 h-4" />
           </button>
         </div>
 
-        <p className="mt-2.5 text-xs text-txt-secondary leading-relaxed">{message}</p>
+        <p className="mt-3 text-[13px] text-[var(--ink-2)] leading-relaxed">{message}</p>
 
-        <div className="mt-5 flex items-center justify-end space-x-2">
+        <div className="mt-6 flex items-center justify-end gap-2.5">
           <button
             type="button"
             onClick={onCancel}
-            className="px-3 py-1.5 text-xs font-normal text-txt-primary bg-surface-elevated hover:bg-surface-hover border border-border-subtle rounded-lg transition-colors"
+            className="min-h-[38px] px-4 rounded-full text-[13px] font-semibold text-[var(--ink)] bg-[var(--surface-soft)] hover:bg-[var(--surface-hover)] border border-[var(--border-strong)] transition-[background-color,transform] duration-[var(--dur-instant)] active:scale-[0.98]"
           >
             {cancelText}
           </button>
           <button
             type="button"
             onClick={onConfirm}
-            className={`px-3 py-1.5 text-xs font-medium rounded-lg transition-colors ${
+            className={`min-h-[38px] px-4 rounded-full text-[13px] font-semibold transition-[opacity,background-color,transform] duration-[var(--dur-instant)] active:scale-[0.98] ${
               isDanger
-                ? 'bg-semantic-danger text-white hover:opacity-90'
-                : 'bg-accent text-white hover:bg-accent-hover'
+                ? 'bg-[var(--risk)] text-white hover:opacity-90'
+                : 'bg-[var(--primary)] text-[var(--primary-ink)] hover:bg-[var(--primary-hover)]'
             }`}
           >
             {confirmText}

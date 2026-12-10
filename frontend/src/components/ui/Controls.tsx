@@ -29,7 +29,7 @@ export const Button: React.FC<ButtonProps> = ({
   return (
     <button
       {...rest}
-      className={`inline-flex items-center justify-center gap-2 rounded-full transition-colors duration-150 disabled:opacity-45 disabled:cursor-not-allowed ${heightCls} ${variantCls[variant]} ${className}`}
+      className={`inline-flex items-center justify-center gap-2 rounded-full transition-[background-color,border-color,color,transform,opacity] duration-[var(--dur-instant)] ease-[var(--ease-out)] active:scale-[0.98] disabled:opacity-45 disabled:cursor-not-allowed disabled:active:scale-100 ${heightCls} ${variantCls[variant]} ${className}`}
     >
       {children}
     </button>
@@ -123,7 +123,7 @@ export function SegmentedTabs<T extends string = string>({
             tabIndex={active ? 0 : -1}
             onClick={() => onChange(tab.id)}
             onKeyDown={(e) => handleKeyDown(e, idx)}
-            className={`min-h-[38px] px-4 rounded-full text-[14px] font-medium whitespace-nowrap transition-colors duration-150 ${
+            className={`min-h-[38px] px-4 rounded-full text-[14px] font-medium whitespace-nowrap transition-[background-color,color,transform] duration-[var(--dur-micro)] ease-[var(--ease-out)] active:scale-[0.98] ${
               active
                 ? 'bg-[var(--primary)] text-[var(--primary-ink)] font-semibold'
                 : 'text-[var(--ink-2)] hover:text-[var(--ink)] hover:bg-[var(--surface-hover)]'

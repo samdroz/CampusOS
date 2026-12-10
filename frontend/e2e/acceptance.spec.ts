@@ -350,4 +350,42 @@ test.describe.serial('CampusOS v1.2.0 — End-to-End Acceptance Suite', () => {
       expect(noOverflow).toBe(true);
     }
   });
+
+  test('6. Customisable period schedules (day override, builder) and Reduced Motion persistence', async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto('/');
+
+    // Open Classes > Timetable > Period schedule drawer
+    await page.getByRole('complementary').getByRole('button', { name: /Classes/i }).click();
+    await page.getByRole('tab', { name: 'Timetable' }).click();
+    await page.getByRole('button', { name: /Period timings/i }).click();
+
+    await expect(page.getByRole('dialog', { name: 'Period schedule' })).toBeVisible();
+
+    // Switch to Saturday tab and save a shorter 2-period Saturday override
+    await page.getByRole('tab', { name: /^Sat$/i }).click();
+    // Delete extra periods until 2 remain or use Quick schedule builder with 2 classes
+    await page.getByRole('button', { name: /Quick schedule builder/i }).click();
+    await page.getByRole('spinbutton').first().fill('2');
+    await page.getByRole('button', { name: /Generate preview/i }).click();
+    await page.getByRole('button', { name: /Apply generated schedule/i }).click();
+    const confirmReplace = page.getByRole('button', { name: /Confirm replace current schedule/i });
+    if (await confirmReplace.isVisible()) {
+      await confirmReplace.click();
+    }
+    await page.getByRole('button', { name: /Save schedule/i }).click();
+    await expect(page.getByRole('dialog', { name: 'Period schedule' })).toHaveCount(0);
+
+    // Timetable should now render the day-customised column layout with Sat column
+    await expect(page.getByText('Sat', { exact: true }).locator('visible=true').first()).toBeVisible();
+
+    // Settings > Appearance > Motion preference persists across reload
+    await page.getByTitle('Open profile & settings').click();
+    await page.getByRole('menuitem', { name: /Appearance/i }).click();
+    await page.getByRole('radio', { name: 'Reduced motion' }).click();
+    await expect(page.locator('html')).toHaveAttribute('data-motion', 'reduced');
+
+    await page.reload();
+    await expect(page.locator('html')).toHaveAttribute('data-motion', 'reduced');
+  });
 });

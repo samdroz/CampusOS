@@ -12,6 +12,8 @@
           document.documentElement.setAttribute('data-theme', resolved);
           document.documentElement.classList.remove('dark', 'light');
           document.documentElement.classList.add(resolved);
+          const motion = localStorage.getItem('campusos_motion') || 'system';
+          document.documentElement.setAttribute('data-motion', motion === 'full' || motion === 'reduced' ? motion : 'system');
         } catch (e) {}
       })();
     </script>

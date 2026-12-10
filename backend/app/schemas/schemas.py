@@ -797,6 +797,8 @@ class SearchResult(BaseModel):
 
 class PeriodTimingItem(BaseModel):
     id: Optional[int] = None
+    semester_id: Optional[int] = None
+    day_of_week: Optional[int] = Field(default=None, ge=0, le=6)
     label: str = Field(..., min_length=1, max_length=60)
     start_time: str = Field(..., pattern=r"^([01]\d|2[0-3]):[0-5]\d$")
     end_time: str = Field(..., pattern=r"^([01]\d|2[0-3]):[0-5]\d$")
@@ -807,7 +809,63 @@ class PeriodTimingItem(BaseModel):
 
 
 class PeriodTimingsUpdate(BaseModel):
+    semester_id: Optional[int] = None
+    day_of_week: Optional[int] = Field(default=None, ge=0, le=6)
     timings: List[PeriodTimingItem]
+
+
+class ScheduleSessionReassignment(BaseModel):
+    session_id: int
+    action: str = Field(..., pattern=r"^(reassign|delete)$")
+    new_start_time: Optional[str] = Field(default=None, pattern=r"^([01]\d|2[0-3]):[0-5]\d$")
+    new_end_time: Optional[str] = Field(default=None, pattern=r"^([01]\d|2[0-3]):[0-5]\d$")
+
+
+class SemesterScheduleOut(BaseModel):
+    semester_id: Optional[int] = None
+    default_timings: List[PeriodTimingItem]
+    day_overrides: dict[int, List[PeriodTimingItem]] = Field(default_factory=dict)
+    non_teaching_days: List[int] = Field(default_factory=list)
+    effective_by_day: dict[int, List[PeriodTimingItem]] = Field(default_factory=dict)
+
+
+class SemesterScheduleUpdate(BaseModel):
+    semester_id: Optional[int] = None
+    day_of_week: Optional[int] = Field(default=None, ge=0, le=6)
+    timings: Optional[List[PeriodTimingItem]] = None
+    clear_override: bool = False
+    is_non_teaching: Optional[bool] = None
+    reassignments: List[ScheduleSessionReassignment] = Field(default_factory=list)
+
+
+class ScheduleImpactCheckRequest(BaseModel):
+    semester_id: Optional[int] = None
+    day_of_week: Optional[int] = Field(default=None, ge=0, le=6)
+    timings: List[PeriodTimingItem] = Field(default_factory=list)
+    clear_override: bool = False
+    is_non_teaching: Optional[bool] = None
+
+
+class ScheduleAffectedSessionOut(BaseModel):
+    id: int
+    subject_id: int
+    subject_name: Optional[str] = None
+    subject_code: Optional[str] = None
+    day_of_week: int
+    start_time: str
+    end_time: str
+    room: Optional[str] = None
+    session_type: str
+    reason: str
+
+
+class ScheduleImpactCheckOut(BaseModel):
+    affected_sessions: List[ScheduleAffectedSessionOut]
+
+
+class ScheduleCopySemesterRequest(BaseModel):
+    source_semester_id: int
+    target_semester_id: int
 
 
 class SemesterMilestoneCreate(BaseModel):

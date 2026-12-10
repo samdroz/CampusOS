@@ -9,7 +9,9 @@ import {
   Note,
   OverallAttendanceSummary,
   PeriodTiming,
+  ScheduleSessionReassignment,
   Semester,
+  SemesterSchedule,
   Subject,
   SubjectInternalBreakdown,
   UnifiedCalendarFeed,
@@ -32,6 +34,7 @@ import {
   TimePicker,
 } from '../components/ui';
 import { ConfirmModal } from '../components/ConfirmModal';
+import { PeriodScheduleEditor } from '../components/PeriodScheduleEditor';
 
 export type ClassesTab = 'timetable' | 'calendar' | 'subjects';
 
@@ -39,9 +42,11 @@ interface ClassesPageProps {
   activeTab: ClassesTab;
   onChangeTab: (tab: ClassesTab) => void;
   viewedSemester: Semester | null;
+  semesters?: Semester[];
   subjects: Subject[];
   sessions: ClassSession[];
   periodTimings: PeriodTiming[];
+  semesterSchedule?: SemesterSchedule;
   assignments: Assignment[];
   exams: Exam[];
   notes: Note[];
@@ -55,6 +60,15 @@ interface ClassesPageProps {
   onUpdateSession: (id: number, data: any) => Promise<void>;
   onDeleteSession: (id: number) => Promise<void>;
   onSaveTimings: (timings: PeriodTiming[]) => Promise<void>;
+  onSaveSchedule?: (payload: {
+    semester_id?: number | null;
+    day_of_week?: number | null;
+    timings?: PeriodTiming[];
+    clear_override?: boolean;
+    is_non_teaching?: boolean;
+    reassignments?: ScheduleSessionReassignment[];
+  }) => Promise<SemesterSchedule>;
+  onCopySemesterSchedule?: (sourceSemesterId: number, targetSemesterId: number) => Promise<SemesterSchedule>;
   onCreateSubject: (data: any) => Promise<void>;
   onUpdateSubject: (id: number, data: any) => Promise<void>;
   onDeleteSubject: (id: number) => Promise<void>;
@@ -91,9 +105,11 @@ export const ClassesPage: React.FC<ClassesPageProps> = ({
   activeTab,
   onChangeTab,
   viewedSemester,
+  semesters = [],
   subjects,
   sessions,
   periodTimings,
+  semesterSchedule,
   assignments,
   exams,
   notes,
@@ -107,6 +123,8 @@ export const ClassesPage: React.FC<ClassesPageProps> = ({
   onUpdateSession,
   onDeleteSession,
   onSaveTimings,
+  onSaveSchedule,
+  onCopySemesterSchedule,
   onCreateSubject,
   onUpdateSubject,
   onDeleteSubject,
@@ -134,14 +152,20 @@ export const ClassesPage: React.FC<ClassesPageProps> = ({
   });
   const [savingSlot, setSavingSlot] = useState(false);
 
-  // Period Timings Drawer
+  // Period Schedule Drawer
   const [timingsDrawerOpen, setTimingsDrawerOpen] = useState(false);
-  const [timingsDraft, setTimingsDraft] = useState<PeriodTiming[]>(periodTimings);
-  const [savingTimings, setSavingTimings] = useState(false);
 
-  useEffect(() => {
-    setTimingsDraft(periodTimings);
-  }, [periodTimings]);
+  const effectiveSchedule: SemesterSchedule = useMemo(
+    () =>
+      semesterSchedule ?? {
+        semester_id: viewedSemester?.id ?? null,
+        default_timings: periodTimings,
+        day_overrides: {},
+        non_teaching_days: [],
+        effective_by_day: {},
+      },
+    [semesterSchedule, viewedSemester?.id, periodTimings]
+  );
 
   // Subject Drawer & Delete Confirm
   const [subjectDrawerOpen, setSubjectDrawerOpen] = useState(false);
@@ -302,8 +326,21 @@ export const ClassesPage: React.FC<ClassesPageProps> = ({
     loadCalendar();
   }, [loadCalendar]);
 
-  const hasSaturday = sessions.some((s) => s.day_of_week === 5);
-  const visibleDays = hasSaturday ? [0, 1, 2, 3, 4, 5] : [0, 1, 2, 3, 4];
+  const hasSaturday =
+    !effectiveSchedule.non_teaching_days.includes(5) &&
+    (sessions.some((s) => s.day_of_week === 5) || Boolean(effectiveSchedule.day_overrides[5]));
+  const hasSunday =
+    !effectiveSchedule.non_teaching_days.includes(6) &&
+    (sessions.some((s) => s.day_of_week === 6) || Boolean(effectiveSchedule.day_overrides[6]));
+  const visibleDays = [
+    0,
+    1,
+    2,
+    3,
+    4,
+    ...(hasSaturday ? [5] : []),
+    ...(hasSunday ? [6] : []),
+  ];
 
   const openCreateSlot = (day: number, startTime: string, endTime: string) => {
     if (isReadOnly) return;
@@ -702,146 +739,282 @@ export const ClassesPage: React.FC<ClassesPageProps> = ({
       {activeTab === 'timetable' && (
         <div className="space-y-5">
           {/* Desktop Weekly Grid */}
-          <Card className="hidden min-[900px]:block overflow-x-auto">
-            <div className="min-w-[760px]">
-              <div
-                className="grid gap-2 pb-3 border-b border-[var(--border)]"
-                style={{ gridTemplateColumns: `110px repeat(${visibleDays.length}, minmax(0, 1fr))` }}
-              >
-                <div className="text-[12px] font-semibold uppercase tracking-[0.06em] text-[var(--muted)] px-2 py-2">
-                  Period
-                </div>
-                {visibleDays.map((d) => {
-                  const isToday = d === todayDow;
-                  return (
-                    <div
-                      key={d}
-                      className={`text-center text-[13px] font-semibold rounded-[12px] py-2 ${
-                        isToday
-                          ? 'bg-[var(--primary-tint)] text-[var(--primary)]'
-                          : 'text-[var(--ink-2)]'
-                      }`}
-                    >
-                      {WEEKDAYS[d]}
-                    </div>
-                  );
-                })}
-              </div>
-
-              <div className="divide-y divide-[var(--border)]">
-                {periodTimings.map((period, pIdx) => {
-                  if (period.kind === 'break') {
-                    return (
-                      <div
-                        key={`brk-${pIdx}`}
-                        className="py-2 flex items-center justify-between px-3 my-1 rounded-[14px] border border-dashed border-[var(--border-strong)] bg-[var(--surface-soft)] text-[13px] text-[var(--muted)]"
-                      >
-                        <span className="font-medium">{period.label}</span>
-                        <span className="tabular-nums">
-                          {period.start_time} – {period.end_time}
-                        </span>
-                      </div>
-                    );
-                  }
-
-                  const pStart = toMinutes(period.start_time);
-                  const pEnd = toMinutes(period.end_time);
-
-                  return (
-                    <div
-                      key={`p-${pIdx}`}
-                      className="grid gap-2 py-2 items-stretch"
-                      style={{
-                        gridTemplateColumns: `110px repeat(${visibleDays.length}, minmax(0, 1fr))`,
-                      }}
-                    >
-                      <div className="px-2 flex flex-col justify-center">
-                        <span className="text-[13px] font-semibold text-[var(--ink)]">
-                          {period.label}
-                        </span>
-                        <span className="text-[12px] text-[var(--muted)] tabular-nums">
-                          {period.start_time}–{period.end_time}
-                        </span>
-                      </div>
-
-                      {visibleDays.map((day) => {
-                        const match = sessions.find(
-                          (s) =>
-                            s.day_of_week === day &&
-                            toMinutes(s.start_time) < pEnd &&
-                            toMinutes(s.end_time) > pStart
-                        );
-                        const isNow =
-                          day === todayDow && nowMinutes >= pStart && nowMinutes < pEnd;
-
-                        if (!match) {
-                          return (
-                            <button
-                              key={`${pIdx}-${day}`}
-                              type="button"
-                              disabled={isReadOnly}
-                              onClick={() => openCreateSlot(day, period.start_time, period.end_time)}
-                              aria-label={`Add class on ${WEEKDAYS[day]} at ${period.start_time}`}
-                              className="min-h-[68px] rounded-[14px] border border-transparent hover:border-[var(--border-strong)] hover:bg-[var(--surface-soft)] transition-colors flex items-center justify-center text-[var(--muted)] opacity-0 hover:opacity-100 disabled:pointer-events-none"
-                            >
-                              <Plus className="w-4 h-4" />
-                            </button>
-                          );
-                        }
-
-                        const subj = subjects.find((x) => x.id === match.subject_id);
-                        const displayCode = subj?.short_name || match.subject_code || match.subject_name;
-                        const initials = getInitials(match.instructor || subj?.instructor);
-
-                        return (
-                          <button
-                            key={`${pIdx}-${day}`}
-                            type="button"
-                            onClick={() => openEditSlot(match)}
-                            style={
-                              !isNow && match.subject_color
-                                ? {
-                                    backgroundColor: `${match.subject_color}1A`,
-                                    borderColor: `${match.subject_color}45`,
-                                  }
-                                : undefined
-                            }
-                            className={`min-h-[68px] rounded-[14px] p-2.5 text-left border transition-colors flex flex-col justify-between ${
-                              isNow
-                                ? 'bg-[var(--primary)] text-[var(--primary-ink)] border-[var(--primary)]'
-                                : 'text-[var(--ink)] hover:opacity-90'
+          {(() => {
+            const hasCustomDays = visibleDays.some(
+              (d) =>
+                Boolean(effectiveSchedule.day_overrides[d]) ||
+                effectiveSchedule.non_teaching_days.includes(d)
+            );
+            if (hasCustomDays) {
+              return (
+                <Card className="hidden min-[900px]:block overflow-x-auto">
+                  <div
+                    className="grid gap-3 min-w-[760px]"
+                    style={{ gridTemplateColumns: `repeat(${visibleDays.length}, minmax(0, 1fr))` }}
+                  >
+                    {visibleDays.map((day) => {
+                      const isToday = day === todayDow;
+                      const isOff = effectiveSchedule.non_teaching_days.includes(day);
+                      const isOv = Boolean(effectiveSchedule.day_overrides[day]);
+                      const dayPeriods = effectiveSchedule.effective_by_day[day] || effectiveSchedule.default_timings;
+                      return (
+                        <div key={day} className="space-y-2">
+                          <div
+                            className={`px-2.5 py-2 rounded-[12px] text-center text-[12px] font-semibold uppercase tracking-[0.06em] flex items-center justify-center gap-1.5 ${
+                              isToday
+                                ? 'bg-[var(--primary-tint)] text-[var(--primary)]'
+                                : 'bg-[var(--surface-soft)] text-[var(--ink-2)]'
                             }`}
                           >
-                            <div className="flex items-center justify-between gap-1">
-                              <span className="text-[13px] font-semibold truncate">
-                                {displayCode}
+                            <span>{WEEKDAYS[day]}</span>
+                            {isOff && (
+                              <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-[var(--surface)] text-[var(--muted)]">
+                                Off
                               </span>
-                              {initials && (
+                            )}
+                            {!isOff && isOv && (
+                              <span
+                                className="w-1.5 h-1.5 rounded-full bg-[var(--saffron)]"
+                                title="Custom day schedule"
+                              />
+                            )}
+                          </div>
+
+                          {isOff ? (
+                            <div className="p-4 rounded-[14px] border border-dashed border-[var(--border-strong)] bg-[var(--surface-soft)]/60 text-center text-[12px] text-[var(--muted)]">
+                              Non-teaching day
+                            </div>
+                          ) : (
+                            <div className="space-y-2">
+                              {dayPeriods.map((period, pIdx) => {
+                                if (period.kind === 'break') {
+                                  return (
+                                    <div
+                                      key={`d${day}-brk-${pIdx}`}
+                                      className="px-2.5 py-1.5 rounded-[12px] border border-dashed border-[var(--border-strong)] bg-[var(--surface-soft)] text-[11px] text-[var(--muted)] flex items-center justify-between gap-1"
+                                    >
+                                      <span className="font-medium truncate">{period.label}</span>
+                                      <span className="tabular-nums shrink-0">{period.start_time}</span>
+                                    </div>
+                                  );
+                                }
+                                const pStart = toMinutes(period.start_time);
+                                const pEnd = toMinutes(period.end_time);
+                                const match = sessions.find(
+                                  (s) =>
+                                    s.day_of_week === day &&
+                                    toMinutes(s.start_time) < pEnd &&
+                                    toMinutes(s.end_time) > pStart
+                                );
+                                const isNow =
+                                  day === todayDow && nowMinutes >= pStart && nowMinutes < pEnd;
+
+                                if (!match) {
+                                  return (
+                                    <button
+                                      key={`d${day}-p-${pIdx}`}
+                                      type="button"
+                                      disabled={isReadOnly}
+                                      onClick={() => openCreateSlot(day, period.start_time, period.end_time)}
+                                      aria-label={`Add class on ${WEEKDAYS[day]} at ${period.start_time}`}
+                                      className="w-full min-h-[62px] rounded-[14px] border border-dashed border-[var(--border)] hover:border-[var(--border-strong)] hover:bg-[var(--surface-soft)] transition-colors px-2.5 py-2 flex flex-col justify-between text-left disabled:pointer-events-none"
+                                    >
+                                      <span className="text-[11px] font-medium text-[var(--muted)] tabular-nums">
+                                        {period.label} · {period.start_time}
+                                      </span>
+                                      <span className="text-[11px] text-[var(--muted)] inline-flex items-center gap-1">
+                                        <Plus className="w-3 h-3" /> Free
+                                      </span>
+                                    </button>
+                                  );
+                                }
+
+                                const subj = subjects.find((x) => x.id === match.subject_id);
+                                const displayCode = subj?.short_name || match.subject_code || match.subject_name;
+                                return (
+                                  <button
+                                    key={`d${day}-p-${pIdx}`}
+                                    type="button"
+                                    onClick={() => openEditSlot(match)}
+                                    style={
+                                      !isNow && match.subject_color
+                                        ? {
+                                            backgroundColor: `${match.subject_color}1A`,
+                                            borderColor: `${match.subject_color}45`,
+                                          }
+                                        : undefined
+                                    }
+                                    className={`w-full min-h-[62px] rounded-[14px] p-2.5 text-left border transition-colors flex flex-col justify-between ${
+                                      isNow
+                                        ? 'bg-[var(--primary)] text-[var(--primary-ink)] border-[var(--primary)]'
+                                        : 'text-[var(--ink)] hover:opacity-90'
+                                    }`}
+                                  >
+                                    <div className="flex items-center justify-between gap-1">
+                                      <span className="text-[13px] font-semibold truncate">{displayCode}</span>
+                                      <span className={`text-[11px] tabular-nums ${isNow ? 'text-[var(--primary-ink)]/80' : 'text-[var(--muted)]'}`}>
+                                        {period.start_time}
+                                      </span>
+                                    </div>
+                                    <span className={`text-[11px] truncate ${isNow ? 'text-[var(--primary-ink)]/80' : 'text-[var(--ink-2)]'}`}>
+                                      {match.room ? `Room ${match.room}` : match.session_type}
+                                    </span>
+                                  </button>
+                                );
+                              })}
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                </Card>
+              );
+            }
+
+            return (
+              <Card className="hidden min-[900px]:block overflow-x-auto">
+                <div className="min-w-[760px]">
+                  <div
+                    className="grid gap-2 pb-3 border-b border-[var(--border)]"
+                    style={{ gridTemplateColumns: `110px repeat(${visibleDays.length}, minmax(0, 1fr))` }}
+                  >
+                    <div className="text-[12px] font-semibold uppercase tracking-[0.06em] text-[var(--muted)] px-2 py-2">
+                      Period
+                    </div>
+                    {visibleDays.map((d) => {
+                      const isToday = d === todayDow;
+                      return (
+                        <div
+                          key={d}
+                          className={`text-center text-[13px] font-semibold rounded-[12px] py-2 ${
+                            isToday
+                              ? 'bg-[var(--primary-tint)] text-[var(--primary)]'
+                              : 'text-[var(--ink-2)]'
+                          }`}
+                        >
+                          {WEEKDAYS[d]}
+                        </div>
+                      );
+                    })}
+                  </div>
+
+                  <div className="divide-y divide-[var(--border)]">
+                    {(effectiveSchedule.default_timings || periodTimings).map((period, pIdx) => {
+                      if (period.kind === 'break') {
+                        return (
+                          <div
+                            key={`brk-${pIdx}`}
+                            className="py-2 flex items-center justify-between px-3 my-1 rounded-[14px] border border-dashed border-[var(--border-strong)] bg-[var(--surface-soft)] text-[13px] text-[var(--muted)]"
+                          >
+                            <span className="font-medium">{period.label}</span>
+                            <span className="tabular-nums">
+                              {period.start_time} – {period.end_time}
+                            </span>
+                          </div>
+                        );
+                      }
+
+                      const pStart = toMinutes(period.start_time);
+                      const pEnd = toMinutes(period.end_time);
+
+                      return (
+                        <div
+                          key={`p-${pIdx}`}
+                          className="grid gap-2 py-2 items-stretch"
+                          style={{
+                            gridTemplateColumns: `110px repeat(${visibleDays.length}, minmax(0, 1fr))`,
+                          }}
+                        >
+                          <div className="px-2 flex flex-col justify-center">
+                            <span className="text-[13px] font-semibold text-[var(--ink)]">
+                              {period.label}
+                            </span>
+                            <span className="text-[12px] text-[var(--muted)] tabular-nums">
+                              {period.start_time}–{period.end_time}
+                            </span>
+                          </div>
+
+                          {visibleDays.map((day) => {
+                            const match = sessions.find(
+                              (s) =>
+                                s.day_of_week === day &&
+                                toMinutes(s.start_time) < pEnd &&
+                                toMinutes(s.end_time) > pStart
+                            );
+                            const isNow =
+                              day === todayDow && nowMinutes >= pStart && nowMinutes < pEnd;
+
+                            if (!match) {
+                              return (
+                                <button
+                                  key={`${pIdx}-${day}`}
+                                  type="button"
+                                  disabled={isReadOnly}
+                                  onClick={() => openCreateSlot(day, period.start_time, period.end_time)}
+                                  aria-label={`Add class on ${WEEKDAYS[day]} at ${period.start_time}`}
+                                  className="min-h-[68px] rounded-[14px] border border-transparent hover:border-[var(--border-strong)] hover:bg-[var(--surface-soft)] transition-colors flex items-center justify-center text-[var(--muted)] opacity-0 hover:opacity-100 disabled:pointer-events-none"
+                                >
+                                  <Plus className="w-4 h-4" />
+                                </button>
+                              );
+                            }
+
+                            const subj = subjects.find((x) => x.id === match.subject_id);
+                            const displayCode = subj?.short_name || match.subject_code || match.subject_name;
+                            const initials = getInitials(match.instructor || subj?.instructor);
+
+                            return (
+                              <button
+                                key={`${pIdx}-${day}`}
+                                type="button"
+                                onClick={() => openEditSlot(match)}
+                                style={
+                                  !isNow && match.subject_color
+                                    ? {
+                                        backgroundColor: `${match.subject_color}1A`,
+                                        borderColor: `${match.subject_color}45`,
+                                      }
+                                    : undefined
+                                }
+                                className={`min-h-[68px] rounded-[14px] p-2.5 text-left border transition-colors flex flex-col justify-between ${
+                                  isNow
+                                    ? 'bg-[var(--primary)] text-[var(--primary-ink)] border-[var(--primary)]'
+                                    : 'text-[var(--ink)] hover:opacity-90'
+                                }`}
+                              >
+                                <div className="flex items-center justify-between gap-1">
+                                  <span className="text-[13px] font-semibold truncate">
+                                    {displayCode}
+                                  </span>
+                                  {initials && (
+                                    <span
+                                      className={`text-[12px] ${
+                                        isNow ? 'text-[var(--primary-ink)]/80' : 'text-[var(--muted)]'
+                                      }`}
+                                    >
+                                      {initials}
+                                    </span>
+                                  )}
+                                </div>
                                 <span
-                                  className={`text-[12px] ${
-                                    isNow ? 'text-[var(--primary-ink)]/80' : 'text-[var(--muted)]'
+                                  className={`text-[12px] truncate ${
+                                    isNow ? 'text-[var(--primary-ink)]/80' : 'text-[var(--ink-2)]'
                                   }`}
                                 >
-                                  {initials}
+                                  {match.room ? `Room ${match.room}` : match.session_type}
                                 </span>
-                              )}
-                            </div>
-                            <span
-                              className={`text-[12px] truncate ${
-                                isNow ? 'text-[var(--primary-ink)]/80' : 'text-[var(--ink-2)]'
-                              }`}
-                            >
-                              {match.room ? `Room ${match.room}` : match.session_type}
-                            </span>
-                          </button>
-                        );
-                      })}
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
-          </Card>
+                              </button>
+                            );
+                          })}
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              </Card>
+            );
+          })()}
 
           {/* Mobile Timetable (<900px) */}
           <Card className="min-[900px]:hidden space-y-4">
@@ -1267,90 +1440,37 @@ export const ClassesPage: React.FC<ClassesPageProps> = ({
         </form>
       </Drawer>
 
-      {/* Period Timings Drawer */}
+      {/* Period Schedule Drawer */}
       <Drawer
         isOpen={timingsDrawerOpen}
         onClose={() => setTimingsDrawerOpen(false)}
-        title="Period timings"
-        subtitle="Bell schedule used across Timetable and Today"
-        footer={
-          <>
-            <Button variant="secondary" size="compact" onClick={() => setTimingsDrawerOpen(false)}>
-              Cancel
-            </Button>
-            <Button
-              size="compact"
-              disabled={savingTimings}
-              onClick={async () => {
-                setSavingTimings(true);
-                try {
-                  await onSaveTimings(timingsDraft);
-                  setTimingsDrawerOpen(false);
-                } catch (err: any) {
-                  onNotify('error', 'Invalid period timings', err?.message);
-                } finally {
-                  setSavingTimings(false);
-                }
-              }}
-            >
-              {savingTimings ? 'Saving...' : 'Save schedule'}
-            </Button>
-          </>
-        }
+        size="wide"
+        title="Period schedule"
+        subtitle="Customise daily periods, breaks, and day-specific overrides"
       >
-        <div className="space-y-3">
-          {timingsDraft.map((item, idx) => (
-            <div
-              key={idx}
-              className="p-3 rounded-[14px] bg-[var(--surface-soft)] border border-[var(--border)] space-y-2"
-            >
-              <div className="flex items-center gap-2">
-                <input
-                  type="text"
-                  value={item.label}
-                  onChange={(e) => {
-                    const next = [...timingsDraft];
-                    next[idx] = { ...item, label: e.target.value };
-                    setTimingsDraft(next);
-                  }}
-                  className="flex-1 px-3 py-1.5 text-[13px] app-input"
-                />
-                <select
-                  value={item.kind}
-                  onChange={(e) => {
-                    const next = [...timingsDraft];
-                    next[idx] = { ...item, kind: e.target.value as 'class' | 'break' };
-                    setTimingsDraft(next);
-                  }}
-                  className="px-2.5 py-1.5 text-[13px] app-input"
-                >
-                  <option value="class">Class</option>
-                  <option value="break">Break</option>
-                </select>
-              </div>
-              <div className="grid grid-cols-2 gap-2">
-                <TimePicker
-                  value={item.start_time}
-                  onChange={(hhmm) => {
-                    const next = [...timingsDraft];
-                    next[idx] = { ...item, start_time: hhmm };
-                    setTimingsDraft(next);
-                  }}
-                  ariaLabel={`${item.label} start time`}
-                />
-                <TimePicker
-                  value={item.end_time}
-                  onChange={(hhmm) => {
-                    const next = [...timingsDraft];
-                    next[idx] = { ...item, end_time: hhmm };
-                    setTimingsDraft(next);
-                  }}
-                  ariaLabel={`${item.label} end time`}
-                />
-              </div>
-            </div>
-          ))}
-        </div>
+        <PeriodScheduleEditor
+          schedule={effectiveSchedule}
+          semesters={semesters}
+          viewedSemester={viewedSemester}
+          isReadOnly={isReadOnly}
+          onSaveSchedule={
+            onSaveSchedule ??
+            (async (payload) => {
+              if (payload.timings) {
+                await onSaveTimings(payload.timings);
+              }
+              return {
+                ...effectiveSchedule,
+                default_timings: payload.timings ?? effectiveSchedule.default_timings,
+              };
+            })
+          }
+          onCopySemesterSchedule={
+            onCopySemesterSchedule ?? (async () => effectiveSchedule)
+          }
+          onNotify={(type, title, msg) => onNotify(type === 'info' ? 'success' : type, title, msg)}
+          onClose={() => setTimingsDrawerOpen(false)}
+        />
       </Drawer>
 
       {/* Subject Drawer */}

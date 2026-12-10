@@ -1,4 +1,5 @@
 export type SemesterStatus = 'planned' | 'active' | 'archived';
+export type MotionPreference = 'system' | 'full' | 'reduced';
 
 export interface Semester {
   id: number;
@@ -94,11 +95,41 @@ export interface ClassSession {
 
 export interface PeriodTiming {
   id?: number;
+  semester_id?: number | null;
+  day_of_week?: number | null;
   label: string;
   start_time: string;
   end_time: string;
   kind: 'class' | 'break';
   sort_order: number;
+}
+
+export interface SemesterSchedule {
+  semester_id?: number | null;
+  default_timings: PeriodTiming[];
+  day_overrides: Record<number, PeriodTiming[]>;
+  non_teaching_days: number[];
+  effective_by_day: Record<number, PeriodTiming[]>;
+}
+
+export interface ScheduleAffectedSession {
+  id: number;
+  subject_id: number;
+  subject_name?: string | null;
+  subject_code?: string | null;
+  day_of_week: number;
+  start_time: string;
+  end_time: string;
+  room?: string | null;
+  session_type: string;
+  reason: string;
+}
+
+export interface ScheduleSessionReassignment {
+  session_id: number;
+  action: 'reassign' | 'delete';
+  new_start_time?: string;
+  new_end_time?: string;
 }
 
 export interface SemesterMilestone {
@@ -175,11 +206,41 @@ export interface AttendanceRecord {
 
 export interface PeriodTiming {
   id?: number;
+  semester_id?: number | null;
+  day_of_week?: number | null;
   label: string;
   start_time: string;
   end_time: string;
   kind: 'class' | 'break';
   sort_order: number;
+}
+
+export interface SemesterSchedule {
+  semester_id?: number | null;
+  default_timings: PeriodTiming[];
+  day_overrides: Record<number, PeriodTiming[]>;
+  non_teaching_days: number[];
+  effective_by_day: Record<number, PeriodTiming[]>;
+}
+
+export interface ScheduleAffectedSession {
+  id: number;
+  subject_id: number;
+  subject_name?: string | null;
+  subject_code?: string | null;
+  day_of_week: number;
+  start_time: string;
+  end_time: string;
+  room?: string | null;
+  session_type: string;
+  reason: string;
+}
+
+export interface ScheduleSessionReassignment {
+  session_id: number;
+  action: 'reassign' | 'delete';
+  new_start_time?: string;
+  new_end_time?: string;
 }
 
 export interface SemesterMilestone {
@@ -332,11 +393,41 @@ export interface Note {
 
 export interface PeriodTiming {
   id?: number;
+  semester_id?: number | null;
+  day_of_week?: number | null;
   label: string;
   start_time: string;
   end_time: string;
   kind: 'class' | 'break';
   sort_order: number;
+}
+
+export interface SemesterSchedule {
+  semester_id?: number | null;
+  default_timings: PeriodTiming[];
+  day_overrides: Record<number, PeriodTiming[]>;
+  non_teaching_days: number[];
+  effective_by_day: Record<number, PeriodTiming[]>;
+}
+
+export interface ScheduleAffectedSession {
+  id: number;
+  subject_id: number;
+  subject_name?: string | null;
+  subject_code?: string | null;
+  day_of_week: number;
+  start_time: string;
+  end_time: string;
+  room?: string | null;
+  session_type: string;
+  reason: string;
+}
+
+export interface ScheduleSessionReassignment {
+  session_id: number;
+  action: 'reassign' | 'delete';
+  new_start_time?: string;
+  new_end_time?: string;
 }
 
 export interface SemesterMilestone {

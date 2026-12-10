@@ -9,6 +9,7 @@ import {
   Note,
   PeriodTiming,
   SemesterMilestone,
+  SemesterSchedule,
 } from '../types';
 import {
   Button,
@@ -34,6 +35,7 @@ interface DashboardPageProps {
   isReadOnly?: boolean;
   sessions?: ClassSession[];
   periodTimings?: PeriodTiming[];
+  semesterSchedule?: SemesterSchedule;
   attendanceRecords?: AttendanceRecord[];
   milestones?: SemesterMilestone[];
   notes?: Note[];
@@ -67,6 +69,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
   isReadOnly = false,
   sessions = [],
   periodTimings = [],
+  semesterSchedule,
   attendanceRecords = [],
   milestones = [],
   notes = [],
@@ -84,6 +87,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
 
   const todayIso = toLocalIsoToday();
   const now = new Date();
+  const todayDow = (now.getDay() + 6) % 7;
   const nowMinutes = now.getHours() * 60 + now.getMinutes();
 
   // Risk banner: ONLY render when an enabled/configured rule is actually breached
@@ -106,7 +110,8 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
     const firstStart = toMinutes(todayClasses[0].start_time);
     const lastEnd = toMinutes(todayClasses[todayClasses.length - 1].end_time);
 
-    const breaks = periodTimings
+    const todayPeriods = semesterSchedule?.effective_by_day?.[todayDow] ?? periodTimings;
+    const breaks = todayPeriods
       .filter((t) => t.kind === 'break')
       .filter((b) => {
         const bs = toMinutes(b.start_time);
@@ -172,7 +177,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
         unmarked: variant === 'done' && !markedToday,
       };
     });
-  }, [data?.today_sessions, periodTimings, nowMinutes, attendanceRecords, todayIso]);
+  }, [data?.today_sessions, periodTimings, semesterSchedule, todayDow, nowMinutes, attendanceRecords, todayIso]);
 
   // Next class day preview when today has no classes
   const nextClassDayPreview = useMemo(() => {
