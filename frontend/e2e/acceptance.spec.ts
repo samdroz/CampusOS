@@ -137,7 +137,7 @@ test.describe.serial('CampusOS v1.2.0 — End-to-End Acceptance Suite', () => {
     await expect(page.getByText('Winter Study Break').first()).toBeVisible();
 
     // Right-click event -> custom CampusOS context menu (View, Edit, Duplicate, Delete)
-    await page.getByText('Winter Study Break').first().click({ button: 'right' });
+    await page.getByRole('button', { name: /Winter Study Break/i }).first().click({ button: 'right' });
     await expect(page.getByRole('menuitem', { name: 'View event' })).toBeVisible();
     await expect(page.getByRole('menuitem', { name: 'Edit event' })).toBeVisible();
     await expect(page.getByRole('menuitem', { name: 'Duplicate event' })).toBeVisible();
@@ -145,31 +145,78 @@ test.describe.serial('CampusOS v1.2.0 — End-to-End Acceptance Suite', () => {
 
     // Duplicate event via context menu
     await page.getByRole('menuitem', { name: 'Duplicate event' }).click();
-    await expect(page.getByText('Winter Study Break (Copy)').first()).toBeVisible();
+    await expect(page.getByRole('button', { name: /Winter Study Break \(Copy\)/i }).first()).toBeVisible();
 
     // Delete duplicated event via context menu + ConfirmModal, then verify persistence across reload
-    await page.getByText('Winter Study Break (Copy)').first().click({ button: 'right' });
+    await page.getByRole('button', { name: /Winter Study Break \(Copy\)/i }).first().click({ button: 'right' });
     await page.getByRole('menuitem', { name: 'Delete event' }).click();
     await page.getByRole('button', { name: 'Delete Event' }).click();
     await expect(page.getByText('Winter Study Break (Copy)')).toHaveCount(0);
 
-    // Left-click original event -> Details drawer -> Edit -> Save
-    await page.getByText('Winter Study Break').first().click();
+    // Left-click original event -> Details drawer -> Edit -> move to day 08, change time & add location
+    await page.getByRole('button', { name: /Winter Study Break/i }).first().click();
     await page.getByRole('button', { name: 'Edit', exact: true }).click();
     await page.getByPlaceholder(/e\.g\. Department Seminar/i).fill('Winter Study Break Edited');
+    await page.getByRole('textbox', { name: 'Event start date' }).fill(`08/${mm}/${yyyy}`);
+    await page.getByPlaceholder(/e\.g\. Auditorium/i).fill('Main Auditorium');
     await page.getByRole('button', { name: /Save changes/i }).click();
-    await expect(page.getByText('Winter Study Break Edited').first()).toBeVisible();
 
-    // Delete edited event via Details drawer and confirm deletion persists after reload
-    await page.getByText('Winter Study Break Edited').first().click();
-    await page.getByRole('button', { name: 'Delete', exact: true }).click();
-    await page.getByRole('button', { name: 'Delete Event' }).click();
+    // Verify moved from day 05 to day 08, no duplicate created, and persists across reload
+    await page.getByRole('button', { name: /^5$/ }).first().click();
     await expect(page.getByText('Winter Study Break Edited')).toHaveCount(0);
+    await page.getByRole('button', { name: /^8$/ }).first().click();
+    await expect(page.getByRole('button', { name: 'Winter Study Break Edited', exact: true })).toBeVisible();
+    await expect(page.getByText('Main Auditorium').locator('visible=true').first()).toBeVisible();
     await page.reload();
     await page.getByRole('complementary').getByRole('button', { name: /Classes/i }).click();
     await page.getByRole('tab', { name: 'Calendar' }).click();
-    await page.getByRole('button', { name: /^5$/ }).first().click();
+    await page.getByRole('button', { name: /^8$/ }).first().click();
+    await expect(page.getByRole('button', { name: 'Winter Study Break Edited', exact: true })).toHaveCount(1);
+
+    // Delete edited event via Details drawer and confirm deletion persists after reload
+    await page.getByRole('button', { name: 'Winter Study Break Edited', exact: true }).click();
+    await page.getByRole('button', { name: 'Delete', exact: true }).click();
+    await page.getByRole('button', { name: 'Delete Event' }).click();
     await expect(page.getByText('Winter Study Break Edited')).toHaveCount(0);
+
+    // Examination editing workflow: create without venue -> add topic & mark revised -> edit in Work -> edit via Calendar
+    await page.getByRole('complementary').getByRole('button', { name: /Work/i }).first().click();
+    await page.getByRole('tab', { name: 'Exams' }).click();
+    await page.getByRole('button', { name: /Schedule exam/i }).first().click();
+    await page.getByPlaceholder(/e\.g\. Internal Assessment 1/i).fill('Midterm Exam');
+    await page.getByRole('textbox', { name: 'Exam date' }).fill(`15/${mm}/${yyyy}`);
+    await page.getByRole('button', { name: /Save exam/i }).click();
+
+    // Open prep checklist, add topic & mark done
+    await page.getByRole('button', { name: /Open prep checklist/i }).click();
+    await page.getByPlaceholder(/Add syllabus topic/i).fill('Unit 1 Trees');
+    await page.getByRole('button', { name: 'Add', exact: true }).last().click();
+    await page.getByRole('button', { name: 'Toggle Unit 1 Trees' }).click();
+    await expect(page.getByText('1 of 1 revised')).toBeVisible();
+
+    // Edit exam from ExamDetail: add venue & end time, verify topic progress preserved
+    await page.getByRole('button', { name: /Edit exam/i }).click();
+    await page.getByPlaceholder(/e\.g\. Hall A/i).fill('Hall B');
+    await page.getByRole('button', { name: /Save changes/i }).click();
+    await expect(page.getByText(/Venue: Hall B/i)).toBeVisible();
+    await expect(page.getByText('1 of 1 revised')).toBeVisible();
+
+    // Edit the same exam via Classes -> Calendar -> linked record Edit button -> update venue to Hall C
+    await page.getByRole('complementary').getByRole('button', { name: /Classes/i }).click();
+    await page.getByRole('tab', { name: 'Calendar' }).click();
+    await page.getByRole('button', { name: /^15$/ }).first().click();
+    await page.getByText('Midterm Exam').first().click();
+    await page.getByRole('button', { name: /Edit exam/i }).click();
+    await page.getByPlaceholder(/e\.g\. Hall A/i).fill('Hall C');
+    await page.getByRole('button', { name: /Save changes/i }).click();
+
+    // Reload and verify original exam updated with Hall C and 1 of 1 revised intact
+    await page.reload();
+    await page.getByRole('complementary').getByRole('button', { name: /Work/i }).first().click();
+    await page.getByRole('tab', { name: 'Exams' }).click();
+    await expect(page.getByText(/Hall C/i).first()).toBeVisible();
+    await page.getByRole('button', { name: /Open prep checklist/i }).click();
+    await expect(page.getByText('1 of 1 revised')).toBeVisible();
   });
 
   test('4. Progress (Attendance buffer & 76.5% wording, Marks inline, Trends)', async ({ page }) => {

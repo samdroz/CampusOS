@@ -122,6 +122,8 @@ const MainApp: React.FC = () => {
   const [setupTab, setSetupTab] = useState<SetupTab>('semesters');
   const [selectedSubjectId, setSelectedSubjectId] = useState<number | null>(null);
   const [selectedExamId, setSelectedExamId] = useState<number | null>(null);
+  const [initialEditExamId, setInitialEditExamId] = useState<number | null>(null);
+  const [initialEditAssignId, setInitialEditAssignId] = useState<number | null>(null);
   const [quickDrawerKind, setQuickDrawerKind] = useState<QuickAddKind | null>(null);
   const [settingsSection, setSettingsSection] = useState<SettingsSection | null>(null);
   const [playfulMessagesEnabled, setPlayfulMessagesEnabledState] = useState<boolean>(() =>
@@ -1155,6 +1157,15 @@ const MainApp: React.FC = () => {
                 onUpdateSubject={handleUpdateSubject}
                 onDeleteSubject={handleDeleteSubject}
                 onRefreshData={() => loadSemesterScopedData(viewedSemester?.id ?? null)}
+                onOpenSourceRecord={(item) => {
+                  if (item.source === 'exam' && item.source_id) {
+                    setInitialEditExamId(item.source_id);
+                    navigateToPage('work', 'exams');
+                  } else if (item.source === 'assignment' && item.source_id) {
+                    setInitialEditAssignId(item.source_id);
+                    navigateToPage('work', 'assignments');
+                  }
+                }}
                 onNotify={(kind, title, msg) => {
                   if (kind === 'success') success(title, msg);
                   else error(title, msg);
@@ -1176,6 +1187,10 @@ const MainApp: React.FC = () => {
                 isReadOnly={isViewedReadOnly}
                 selectedExamId={selectedExamId}
                 onSelectExam={setSelectedExamId}
+                initialEditExamId={initialEditExamId}
+                onClearInitialEditExam={() => setInitialEditExamId(null)}
+                initialEditAssignId={initialEditAssignId}
+                onClearInitialEditAssign={() => setInitialEditAssignId(null)}
                 onCreateAssignment={handleCreateAssignment}
                 onUpdateAssignment={handleUpdateAssignment}
                 onDeleteAssignment={handleDeleteAssignment}

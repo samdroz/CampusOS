@@ -303,7 +303,7 @@ export const ListRow: React.FC<ListRowProps> = ({
 }) => {
   return (
     <div className="min-h-[44px] rounded-[14px] px-3 py-2 flex items-center justify-between gap-3 bg-[var(--surface-soft)] hover:bg-[var(--surface-hover)] transition-colors duration-150">
-      <div className="flex items-center gap-3 min-w-0">
+      <div className="flex items-center gap-2.5 min-w-0 flex-1">
         {onToggle && (
           <button
             type="button"
@@ -322,7 +322,7 @@ export const ListRow: React.FC<ListRowProps> = ({
           <button
             type="button"
             onClick={onClick}
-            className={`text-left text-[14px] font-medium truncate hover:underline ${
+            className={`text-left text-[14px] font-medium truncate min-w-[80px] hover:underline ${
               checked ? 'line-through text-[var(--muted)]' : 'text-[var(--ink)]'
             }`}
           >
@@ -330,7 +330,7 @@ export const ListRow: React.FC<ListRowProps> = ({
           </button>
         ) : (
           <span
-            className={`text-[14px] font-medium truncate ${
+            className={`text-[14px] font-medium truncate min-w-[80px] ${
               checked ? 'line-through text-[var(--muted)]' : 'text-[var(--ink)]'
             }`}
           >
@@ -338,8 +338,8 @@ export const ListRow: React.FC<ListRowProps> = ({
           </span>
         )}
         {subjectLabel && (
-          <Chip variant="neutral" dotColor={subjectColor} className="hidden sm:inline-flex shrink-0">
-            {subjectLabel}
+          <Chip variant="neutral" dotColor={subjectColor} className="hidden sm:inline-flex min-w-0 max-w-[110px] overflow-hidden">
+            <span className="truncate">{subjectLabel}</span>
           </Chip>
         )}
       </div>

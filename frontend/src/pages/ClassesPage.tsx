@@ -59,6 +59,7 @@ interface ClassesPageProps {
   onUpdateSubject: (id: number, data: any) => Promise<void>;
   onDeleteSubject: (id: number) => Promise<void>;
   onRefreshData: () => Promise<void>;
+  onOpenSourceRecord?: (item: UnifiedCalendarItem) => void;
   onNotify: (kind: 'success' | 'error', title: string, msg?: string) => void;
 }
 
@@ -110,6 +111,7 @@ export const ClassesPage: React.FC<ClassesPageProps> = ({
   onUpdateSubject,
   onDeleteSubject,
   onRefreshData,
+  onOpenSourceRecord,
   onNotify,
 }) => {
   const todayIso = toLocalIso(new Date());
@@ -531,6 +533,7 @@ export const ClassesPage: React.FC<ClassesPageProps> = ({
                       key={s.id}
                       title={`${WEEKDAYS[s.day_of_week] || 'Day'} · ${s.start_time} – ${s.end_time}`}
                       rightText={s.room ? `Room ${s.room}` : s.session_type}
+                      onClick={!isReadOnly ? () => openEditSlot(s) : undefined}
                     />
                   ))}
                 </div>
@@ -1024,24 +1027,44 @@ export const ClassesPage: React.FC<ClassesPageProps> = ({
                         y: Math.min(e.clientY, window.innerHeight - 210),
                       });
                     }}
+                    className="flex items-center gap-2"
                   >
-                    <ListRow
-                      title={ev.title}
-                      subjectLabel={
-                        ev.source === 'custom_event'
-                          ? ev.location || ev.category.replace(/_/g, ' ')
-                          : `${ev.source.replace(/_/g, ' ')} · linked record`
-                      }
-                      onClick={() => setDetailEventItem(ev)}
-                      rightText={ev.is_all_day ? 'All day' : ev.start_time || ev.category}
-                      rightVariant={
-                        ev.category === 'exam'
-                          ? 'risk'
-                          : ev.category === 'assignment'
-                          ? 'saffron'
-                          : 'primary'
-                      }
-                    />
+                    <div className="flex-1 min-w-0">
+                      <ListRow
+                        title={ev.title}
+                        subjectLabel={
+                          ev.source === 'custom_event'
+                            ? ev.location || ev.category.replace(/_/g, ' ')
+                            : `${ev.source.replace(/_/g, ' ')} · linked record`
+                        }
+                        onClick={() => setDetailEventItem(ev)}
+                        rightText={ev.is_all_day ? 'All day' : ev.start_time || ev.category}
+                        rightVariant={
+                          ev.category === 'exam'
+                            ? 'risk'
+                            : ev.category === 'assignment'
+                            ? 'saffron'
+                            : 'primary'
+                        }
+                      />
+                    </div>
+                    {!isReadOnly && (ev.is_editable || ev.source === 'exam' || ev.source === 'assignment') && (
+                      <button
+                        type="button"
+                        aria-label={`Edit ${ev.title}`}
+                        title={`Edit ${ev.title}`}
+                        onClick={() => {
+                          if (ev.is_editable) {
+                            openEditEvent(ev);
+                          } else {
+                            onOpenSourceRecord?.(ev);
+                          }
+                        }}
+                        className="w-10 h-10 rounded-[12px] shrink-0 flex items-center justify-center bg-[var(--surface-soft)] hover:bg-[var(--surface-hover)] text-[var(--ink-2)] transition-colors"
+                      >
+                        <Pencil className="w-4 h-4" />
+                      </button>
+                    )}
                   </div>
                 ))}
               </div>
@@ -1523,6 +1546,31 @@ export const ClassesPage: React.FC<ClassesPageProps> = ({
               </button>
             </>
           )}
+
+          {!contextMenu.item.is_editable &&
+            !isReadOnly &&
+            (contextMenu.item.source === 'exam' ||
+              contextMenu.item.source === 'assignment' ||
+              contextMenu.item.source === 'timetable') && (
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => {
+                  const target = contextMenu.item;
+                  setContextMenu(null);
+                  if (target.source === 'timetable' && target.source_id) {
+                    const slot = sessions.find((s) => s.id === target.source_id);
+                    if (slot) openEditSlot(slot);
+                  } else {
+                    onOpenSourceRecord?.(target);
+                  }
+                }}
+                className="w-full min-h-[38px] px-3 py-1.5 rounded-[10px] text-left text-[13px] font-medium text-[var(--ink)] hover:bg-[var(--surface-hover)] flex items-center gap-2.5"
+              >
+                <Pencil className="w-4 h-4 text-[var(--muted)]" />
+                <span>Edit original {contextMenu.item.source.replace(/_/g, ' ')}</span>
+              </button>
+            )}
         </div>
       )}
 
@@ -1563,9 +1611,33 @@ export const ClassesPage: React.FC<ClassesPageProps> = ({
               </div>
             </div>
           ) : (
-            <Button variant="secondary" size="compact" onClick={() => setDetailEventItem(null)}>
-              Close
-            </Button>
+            <div className="flex items-center justify-between w-full gap-2">
+              <Button variant="secondary" size="compact" onClick={() => setDetailEventItem(null)}>
+                Close
+              </Button>
+              {!isReadOnly &&
+                detailEventItem &&
+                (detailEventItem.source === 'exam' ||
+                  detailEventItem.source === 'assignment' ||
+                  detailEventItem.source === 'timetable') && (
+                  <Button
+                    size="compact"
+                    onClick={() => {
+                      const target = detailEventItem;
+                      setDetailEventItem(null);
+                      if (target.source === 'timetable' && target.source_id) {
+                        const slot = sessions.find((s) => s.id === target.source_id);
+                        if (slot) openEditSlot(slot);
+                      } else {
+                        onOpenSourceRecord?.(target);
+                      }
+                    }}
+                  >
+                    <Pencil className="w-3.5 h-3.5" />
+                    <span>Edit {detailEventItem.source.replace(/_/g, ' ')}</span>
+                  </Button>
+                )}
+            </div>
           )
         }
       >

@@ -1,5 +1,5 @@
 import React, { useMemo, useState, useEffect, useRef } from 'react';
-import { ArrowLeft, ChevronDown, ChevronRight, Pin, Plus, Search, Trash2 } from 'lucide-react';
+import { ArrowLeft, ChevronDown, ChevronRight, Pencil, Pin, Plus, Search, Trash2 } from 'lucide-react';
 import { Assignment, Exam, ExamTopicItem, Note, Priority, Subject } from '../types';
 import {
   Button,
@@ -31,6 +31,10 @@ interface WorkPageProps {
   isReadOnly?: boolean;
   selectedExamId?: number | null;
   onSelectExam?: (id: number | null) => void;
+  initialEditExamId?: number | null;
+  onClearInitialEditExam?: () => void;
+  initialEditAssignId?: number | null;
+  onClearInitialEditAssign?: () => void;
   onCreateAssignment: (data: Partial<Assignment>) => Promise<void>;
   onUpdateAssignment: (id: number, data: Partial<Assignment>) => Promise<void>;
   onDeleteAssignment: (id: number) => Promise<void>;
@@ -61,6 +65,10 @@ export const WorkPage: React.FC<WorkPageProps> = ({
   isReadOnly = false,
   selectedExamId = null,
   onSelectExam,
+  initialEditExamId = null,
+  onClearInitialEditExam,
+  initialEditAssignId = null,
+  onClearInitialEditAssign,
   onCreateAssignment,
   onUpdateAssignment,
   onDeleteAssignment,
@@ -93,12 +101,15 @@ export const WorkPage: React.FC<WorkPageProps> = ({
   // Exam Drawer & Topic input
   const [examDrawerOpen, setExamDrawerOpen] = useState(false);
   const [editingExam, setEditingExam] = useState<Exam | null>(null);
+  const [examError, setExamError] = useState<string | null>(null);
   const [examForm, setExamForm] = useState({
     title: '',
     subject_id: subjects[0]?.id || 0,
     exam_date: new Date(Date.now() + 86400000 * 7).toISOString().slice(0, 10),
     start_time: '09:30',
+    end_time: '',
     location: '',
+    weight: '',
     notes: '',
   });
   const [savingExam, setSavingExam] = useState(false);
@@ -257,16 +268,54 @@ export const WorkPage: React.FC<WorkPageProps> = ({
   const openCreateExam = () => {
     if (isReadOnly) return;
     setEditingExam(null);
+    setExamError(null);
     setExamForm({
       title: '',
       subject_id: subjects[0]?.id || 0,
       exam_date: new Date(Date.now() + 86400000 * 7).toISOString().slice(0, 10),
       start_time: '09:30',
+      end_time: '',
       location: '',
+      weight: '',
       notes: '',
     });
     setExamDrawerOpen(true);
   };
+
+  const openEditExam = (ex: Exam) => {
+    if (isReadOnly) return;
+    setEditingExam(ex);
+    setExamError(null);
+    setExamForm({
+      title: ex.title,
+      subject_id: ex.subject_id,
+      exam_date: ex.exam_date.slice(0, 10),
+      start_time: ex.start_time || '09:30',
+      end_time: ex.end_time || '',
+      location: ex.location || '',
+      weight: ex.weight !== null && ex.weight !== undefined ? String(ex.weight) : '',
+      notes: ex.notes || '',
+    });
+    setExamDrawerOpen(true);
+  };
+
+  useEffect(() => {
+    if (!initialEditExamId) return;
+    const found = exams.find((ex) => ex.id === initialEditExamId);
+    if (found) {
+      openEditExam(found);
+      onClearInitialEditExam?.();
+    }
+  }, [initialEditExamId, exams]);
+
+  useEffect(() => {
+    if (!initialEditAssignId) return;
+    const found = assignments.find((a) => a.id === initialEditAssignId);
+    if (found) {
+      openEditAssign(found);
+      onClearInitialEditAssign?.();
+    }
+  }, [initialEditAssignId, assignments]);
 
   const openCreateNote = () => {
     if (isReadOnly) return;
@@ -312,37 +361,60 @@ export const WorkPage: React.FC<WorkPageProps> = ({
     setNewTopicText('');
   };
 
-  // Exam Detail Screen
-  if (detailExam) {
-    const topics = detailExam.topics || [];
-    const doneTopics = topics.filter((t) => t.done).length;
-    const linkedNotes = notes.filter((n) => n.subject_id === detailExam.subject_id);
-    const linkedAssignments = assignments.filter((a) => a.subject_id === detailExam.subject_id);
+  return (
+    <div className="space-y-6">
+      {detailExam ? (() => {
+        const topics = detailExam.topics || [];
+        const doneTopics = topics.filter((t) => t.done).length;
+        const linkedNotes = notes.filter((n) => n.subject_id === detailExam.subject_id);
+        const linkedAssignments = assignments.filter((a) => a.subject_id === detailExam.subject_id);
 
-    return (
-      <div className="space-y-6">
-        <div className="flex items-center justify-between gap-3">
-          <Button variant="secondary" size="compact" onClick={() => onSelectExam?.(null)}>
-            <ArrowLeft className="w-4 h-4" />
+        return (
+          <>
+            <div className="flex items-center justify-between gap-3">
+              <Button variant="secondary" size="compact" onClick={() => onSelectExam?.(null)}>
+                <ArrowLeft className="w-4 h-4" />
             <span>Back to exams</span>
           </Button>
           {!isReadOnly && (
-            <Button
-              variant="danger"
-              size="compact"
-              onClick={() =>
-                setDeleteConfirm({ kind: 'exam', id: detailExam.id, label: detailExam.title })
-              }
-            >
-              Delete exam
-            </Button>
+            <div className="flex items-center gap-2">
+              <Button
+                variant="secondary"
+                size="compact"
+                onClick={() => openEditExam(detailExam)}
+              >
+                <Pencil className="w-3.5 h-3.5" />
+                <span>Edit exam</span>
+              </Button>
+              <Button
+                variant="danger"
+                size="compact"
+                onClick={() =>
+                  setDeleteConfirm({ kind: 'exam', id: detailExam.id, label: detailExam.title })
+                }
+              >
+                Delete exam
+              </Button>
+            </div>
           )}
         </div>
 
         <HeroCard
-          eyebrow={`${detailExam.subject_code || ''} · ${detailExam.exam_date} at ${detailExam.start_time}`}
+          eyebrow={`${detailExam.subject_code || ''} · ${detailExam.exam_date} at ${detailExam.start_time}${
+            detailExam.end_time ? ` – ${detailExam.end_time}` : ''
+          }`}
           headline={detailExam.title}
-          supporting={detailExam.location ? `Venue: ${detailExam.location}` : 'Venue not set'}
+          supporting={
+            [
+              detailExam.location ? `Venue: ${detailExam.location}` : 'Venue not set',
+              detailExam.weight !== null && detailExam.weight !== undefined
+                ? `Weight: ${detailExam.weight}%`
+                : null,
+              detailExam.notes || null,
+            ]
+              .filter(Boolean)
+              .join(' · ')
+          }
           rightContent={
             <Stat
               value={detailExam.days_remaining <= 0 ? 'Today' : `${detailExam.days_remaining}d`}
@@ -440,12 +512,10 @@ export const WorkPage: React.FC<WorkPageProps> = ({
             </Card>
           </div>
         </div>
-      </div>
-    );
-  }
-
-  return (
-    <div className="space-y-6">
+          </>
+        );
+      })() : (
+        <>
       <div className="flex flex-wrap items-center justify-between gap-3">
         <SegmentedTabs
           tabs={[
@@ -694,34 +764,59 @@ export const WorkPage: React.FC<WorkPageProps> = ({
                       Track syllabus topics and linked notes inside exam details.
                     </span>
                   )}
-                  <Button variant="secondary" size="compact" onClick={() => onSelectExam?.(nextExam.id)}>
-                    Open prep checklist
-                  </Button>
+                  <div className="flex items-center gap-2">
+                    {!isReadOnly && (
+                      <Button variant="secondary" size="compact" onClick={() => openEditExam(nextExam)}>
+                        <Pencil className="w-3.5 h-3.5" />
+                        <span>Edit exam</span>
+                      </Button>
+                    )}
+                    <Button variant="secondary" size="compact" onClick={() => onSelectExam?.(nextExam.id)}>
+                      Open prep checklist
+                    </Button>
+                  </div>
                 </div>
               </HeroCard>
 
               {upcomingExams.length > 1 && (
                 <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
                   {upcomingExams.slice(1).map((ex) => (
-                    <button
+                    <div
                       key={ex.id}
-                      type="button"
-                      onClick={() => onSelectExam?.(ex.id)}
-                      className="text-left bg-[var(--surface)] border border-[var(--border)] hover:border-[var(--border-strong)] rounded-[22px] p-5 transition-colors space-y-2"
+                      className="text-left bg-[var(--surface)] border border-[var(--border)] hover:border-[var(--border-strong)] rounded-[22px] p-5 transition-colors space-y-2 flex flex-col justify-between"
                     >
-                      <div className="flex items-center justify-between gap-2">
-                        <Chip variant="neutral" dotColor={ex.subject_color}>
-                          {ex.subject_code}
-                        </Chip>
-                        <Chip variant={ex.is_imminent ? 'saffron' : 'neutral'}>
-                          {ex.days_remaining}d left
-                        </Chip>
-                      </div>
-                      <h3 className="font-semibold text-[15px] text-[var(--ink)]">{ex.title}</h3>
-                      <p className="text-[13px] text-[var(--muted)]">
-                        {ex.exam_date} · {ex.start_time}
-                      </p>
-                    </button>
+                      <button
+                        type="button"
+                        onClick={() => onSelectExam?.(ex.id)}
+                        className="text-left space-y-2 w-full"
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <Chip variant="neutral" dotColor={ex.subject_color}>
+                            {ex.subject_code}
+                          </Chip>
+                          <Chip variant={ex.is_imminent ? 'saffron' : 'neutral'}>
+                            {ex.days_remaining}d left
+                          </Chip>
+                        </div>
+                        <h3 className="font-semibold text-[15px] text-[var(--ink)]">{ex.title}</h3>
+                        <p className="text-[13px] text-[var(--muted)]">
+                          {ex.exam_date} · {ex.start_time}
+                          {ex.location ? ` · ${ex.location}` : ''}
+                        </p>
+                      </button>
+                      {!isReadOnly && (
+                        <div className="pt-2 flex justify-end border-t border-[var(--border)]">
+                          <button
+                            type="button"
+                            onClick={() => openEditExam(ex)}
+                            className="inline-flex items-center gap-1 text-[12px] font-semibold text-[var(--primary)] hover:underline"
+                          >
+                            <Pencil className="w-3 h-3" />
+                            <span>Edit</span>
+                          </button>
+                        </div>
+                      )}
+                    </div>
                   ))}
                 </div>
               )}
@@ -822,6 +917,8 @@ export const WorkPage: React.FC<WorkPageProps> = ({
             </div>
           )}
         </div>
+      )}
+        </>
       )}
 
       {/* Assignment Drawer */}
@@ -958,32 +1055,84 @@ export const WorkPage: React.FC<WorkPageProps> = ({
         onClose={() => setExamDrawerOpen(false)}
         title={editingExam ? 'Edit exam' : 'Schedule exam'}
         footer={
-          <>
-            <Button variant="secondary" size="compact" onClick={() => setExamDrawerOpen(false)}>
-              Cancel
-            </Button>
-            <Button type="submit" form="exam-form" size="compact" disabled={savingExam}>
-              {savingExam ? 'Saving...' : 'Save exam'}
-            </Button>
-          </>
+          <div className="flex items-center justify-between w-full gap-2">
+            {editingExam && !isReadOnly ? (
+              <Button
+                variant="danger"
+                size="compact"
+                onClick={() => {
+                  setExamDrawerOpen(false);
+                  setDeleteConfirm({ kind: 'exam', id: editingExam.id, label: editingExam.title });
+                }}
+              >
+                <Trash2 className="w-4 h-4" />
+                <span>Delete</span>
+              </Button>
+            ) : (
+              <span />
+            )}
+            <div className="flex items-center gap-2">
+              <Button variant="secondary" size="compact" onClick={() => setExamDrawerOpen(false)}>
+                Cancel
+              </Button>
+              <Button type="submit" form="exam-form" size="compact" disabled={savingExam}>
+                {savingExam ? 'Saving...' : editingExam ? 'Save changes' : 'Save exam'}
+              </Button>
+            </div>
+          </div>
         }
       >
         <form
           id="exam-form"
           onSubmit={async (e) => {
             e.preventDefault();
+            setExamError(null);
+            if (!examForm.exam_date) {
+              setExamError('Please enter a valid examination date.');
+              return;
+            }
+            if (!examForm.start_time) {
+              setExamError('Please enter a valid start time.');
+              return;
+            }
+            if (examForm.end_time && examForm.end_time < examForm.start_time) {
+              setExamError('End time cannot be earlier than start time.');
+              return;
+            }
+            const payload: Partial<Exam> = {
+              title: examForm.title.trim(),
+              subject_id: examForm.subject_id,
+              exam_date: examForm.exam_date,
+              start_time: examForm.start_time,
+              end_time: examForm.end_time || null,
+              location: examForm.location.trim() || null,
+              weight: examForm.weight !== '' ? parseFloat(examForm.weight) : null,
+              notes: examForm.notes.trim() || null,
+            };
             setSavingExam(true);
             try {
-              await onCreateExam(examForm);
+              if (editingExam) {
+                await onUpdateExam(editingExam.id, payload);
+              } else {
+                await onCreateExam(payload);
+              }
               setExamDrawerOpen(false);
             } catch (err: any) {
-              onNotify('error', 'Failed to schedule exam', err?.message);
+              setExamError(err?.message || 'Failed to save examination.');
             } finally {
               setSavingExam(false);
             }
           }}
           className="space-y-4"
         >
+          {examError && (
+            <div
+              role="alert"
+              className="p-3 rounded-[14px] bg-[var(--risk-bg)] text-[var(--risk)] text-[13px] font-medium"
+            >
+              {examError}
+            </div>
+          )}
           <div>
             <label className="block text-[13px] font-semibold text-[var(--ink-2)] mb-1.5">
               Exam title
@@ -1014,18 +1163,18 @@ export const WorkPage: React.FC<WorkPageProps> = ({
               ))}
             </select>
           </div>
+          <div>
+            <label className="block text-[13px] font-semibold text-[var(--ink-2)] mb-1.5">
+              Date
+            </label>
+            <DatePicker
+              value={examForm.exam_date}
+              onChange={(iso) => setExamForm({ ...examForm, exam_date: iso })}
+              ariaLabel="Exam date"
+              required
+            />
+          </div>
           <div className="grid grid-cols-2 gap-3">
-            <div>
-              <label className="block text-[13px] font-semibold text-[var(--ink-2)] mb-1.5">
-                Date
-              </label>
-              <DatePicker
-                value={examForm.exam_date}
-                onChange={(iso) => setExamForm({ ...examForm, exam_date: iso })}
-                ariaLabel="Exam date"
-                required
-              />
-            </div>
             <div>
               <label className="block text-[13px] font-semibold text-[var(--ink-2)] mb-1.5">
                 Start time
@@ -1037,17 +1186,56 @@ export const WorkPage: React.FC<WorkPageProps> = ({
                 required
               />
             </div>
+            <div>
+              <label className="block text-[13px] font-semibold text-[var(--ink-2)] mb-1.5">
+                End time (optional)
+              </label>
+              <TimePicker
+                value={examForm.end_time}
+                onChange={(hhmm) => setExamForm({ ...examForm, end_time: hhmm })}
+                ariaLabel="Exam end time"
+              />
+            </div>
+          </div>
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label className="block text-[13px] font-semibold text-[var(--ink-2)] mb-1.5">
+                Room / Hall (Venue)
+              </label>
+              <input
+                type="text"
+                value={examForm.location}
+                onChange={(e) => setExamForm({ ...examForm, location: e.target.value })}
+                placeholder="e.g. Hall A"
+                className="w-full px-3.5 text-[14px] app-input"
+              />
+            </div>
+            <div>
+              <label className="block text-[13px] font-semibold text-[var(--ink-2)] mb-1.5">
+                Weight % (optional)
+              </label>
+              <input
+                type="number"
+                min="0"
+                max="100"
+                step="0.5"
+                value={examForm.weight}
+                onChange={(e) => setExamForm({ ...examForm, weight: e.target.value })}
+                placeholder="e.g. 40"
+                className="w-full px-3.5 text-[14px] app-input"
+              />
+            </div>
           </div>
           <div>
             <label className="block text-[13px] font-semibold text-[var(--ink-2)] mb-1.5">
-              Room / Hall
+              Description / Notes (optional)
             </label>
-            <input
-              type="text"
-              value={examForm.location}
-              onChange={(e) => setExamForm({ ...examForm, location: e.target.value })}
-              placeholder="e.g. Hall A"
-              className="w-full px-3.5 text-[14px] app-input"
+            <textarea
+              rows={2}
+              value={examForm.notes}
+              onChange={(e) => setExamForm({ ...examForm, notes: e.target.value })}
+              placeholder="Exam format, calculator rules, or instructions..."
+              className="w-full p-3 text-[14px] app-input resize-none"
             />
           </div>
         </form>
