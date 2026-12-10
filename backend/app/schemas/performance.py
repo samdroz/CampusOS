@@ -11,7 +11,7 @@ ResultStatus = Literal[
     "pending", "graded", "passed", "failed", "absent", "withheld", "incomplete", "exempt"
 ]
 AssessmentStatus = Literal[
-    "upcoming", "awaiting_results", "graded", "absent", "excused", "cancelled"
+    "upcoming", "awaiting_results", "graded", "absent", "excused", "cancelled", "exempted", "not_applicable"
 ]
 AssessmentCategory = str  # Supports standard categories + custom lowercase keys
 
@@ -225,6 +225,7 @@ class InternalAssessmentBase(BaseModel):
     subject_id: int
     exam_id: Optional[int] = None
     assignment_id: Optional[int] = None
+    component_id: Optional[int] = None
     title: str = Field(..., min_length=1, max_length=200)
     category: str = Field(default="continuous_assessment", min_length=1, max_length=60, pattern=r"^[a-z0-9_-]+$")
     assessment_date: Optional[str] = None
@@ -273,6 +274,7 @@ class InternalAssessmentCreate(InternalAssessmentBase):
 class InternalAssessmentUpdate(BaseModel):
     exam_id: Optional[int] = None
     assignment_id: Optional[int] = None
+    component_id: Optional[int] = None
     title: Optional[str] = Field(None, min_length=1, max_length=200)
     category: Optional[str] = Field(None, min_length=1, max_length=60, pattern=r"^[a-z0-9_-]+$")
     assessment_date: Optional[str] = None
@@ -310,6 +312,7 @@ class InternalAssessmentOut(BaseModel):
     subject_name: Optional[str] = None
     exam_id: Optional[int] = None
     assignment_id: Optional[int] = None
+    component_id: Optional[int] = None
     title: str
     category: str
     assessment_date: Optional[str] = None
@@ -346,8 +349,102 @@ class SubjectInternalBreakdownOut(BaseModel):
     calculated_internal_percentage: Optional[float] = None
     official_internal_obtained: Optional[float] = None
     official_internal_max: Optional[float] = None
+    scheme_id: Optional[int] = None
+    scheme_source: str = "default"
+    final_max_marks: float = 100.0
+    calculated_internal_score: Optional[float] = None
+    is_manual_final: bool = False
+    is_provisional: bool = False
     status_label: str  # complete | partial | empty | blocked
     breakdown_notes: List[str] = Field(default_factory=list)
+
+
+# ===================== CONFIGURABLE ASSESSMENT SCHEMES =====================
+class AssessmentComponentItem(BaseModel):
+    id: Optional[int] = None
+    name: str = Field(..., min_length=1, max_length=100)
+    component_type: str = Field(default="exam", max_length=40)
+    max_marks: float = Field(default=100.0, gt=0.0, le=10000.0)
+    weight: Optional[float] = Field(default=None, ge=0.0, le=1000.0)
+    is_required: bool = True
+    is_included: bool = True
+    is_enabled: bool = True
+    is_archived: bool = False
+    sort_order: int = 0
+
+    model_config = ConfigDict(from_attributes=True)
+
+
+class AssessmentSchemeOut(BaseModel):
+    id: Optional[int] = None
+    semester_id: Optional[int] = None
+    subject_category: Optional[str] = None
+    subject_id: Optional[int] = None
+    template_name: Optional[str] = None
+    calculation_method: str = "sum_applicable"
+    best_n_count: Optional[int] = None
+    final_max_marks: float = 100.0
+    rounding_mode: str = "half_up"
+    min_passing_marks: Optional[float] = None
+    manual_final_only: bool = False
+    components: List[AssessmentComponentItem] = Field(default_factory=list)
+
+    model_config = ConfigDict(from_attributes=True)
+
+
+class ResolvedSubjectSchemeOut(BaseModel):
+    source: str  # subject | category | semester | default
+    scheme: AssessmentSchemeOut
+
+
+class AssessmentSchemeBundleOut(BaseModel):
+    semester_id: Optional[int] = None
+    schemes: List[AssessmentSchemeOut] = Field(default_factory=list)
+    templates: List[AssessmentSchemeOut] = Field(default_factory=list)
+    resolved_by_subject: Dict[int, ResolvedSubjectSchemeOut] = Field(default_factory=dict)
+
+
+class AssessmentSchemeUpsert(BaseModel):
+    semester_id: Optional[int] = None
+    subject_category: Optional[str] = None
+    subject_id: Optional[int] = None
+    calculation_method: str = Field(default="sum_applicable", max_length=40)
+    best_n_count: Optional[int] = Field(default=None, ge=1, le=50)
+    final_max_marks: float = Field(default=100.0, gt=0.0, le=10000.0)
+    rounding_mode: str = Field(default="half_up", max_length=20)
+    min_passing_marks: Optional[float] = Field(default=None, ge=0.0, le=10000.0)
+    manual_final_only: bool = False
+    components: List[AssessmentComponentItem] = Field(default_factory=list)
+    archive_removed_with_marks: bool = False
+    delete_removed_marks: bool = False
+
+
+class AssessmentImpactItem(BaseModel):
+    component_id: int
+    component_name: str
+    reason: str
+    affected_records_count: int
+    affected_subject_names: List[str] = Field(default_factory=list)
+
+
+class AssessmentImpactCheckOut(BaseModel):
+    impacts: List[AssessmentImpactItem] = Field(default_factory=list)
+
+
+class AssessmentTemplateSaveRequest(BaseModel):
+    template_name: str = Field(..., min_length=1, max_length=120)
+    calculation_method: str = "sum_applicable"
+    best_n_count: Optional[int] = None
+    final_max_marks: float = 100.0
+    rounding_mode: str = "half_up"
+    min_passing_marks: Optional[float] = None
+    manual_final_only: bool = False
+    components: List[AssessmentComponentItem] = Field(default_factory=list)
+
+
+class AssessmentCopySemesterRequest(BaseModel):
+    source_semester_id: int
+    target_semester_id: int
 
 
 # ===================== SEMESTER & CUMULATIVE PERFORMANCE SUMMARY =====================

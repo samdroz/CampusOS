@@ -1,6 +1,10 @@
 import React, { useMemo, useState, useEffect, useCallback } from 'react';
-import { Plus } from 'lucide-react';
+import { Plus, SlidersHorizontal, Trash2 } from 'lucide-react';
 import {
+  AssessmentComponentItem,
+  AssessmentScheme,
+  AssessmentSchemeBundle,
+  AssessmentStatus,
   AttendanceRecord,
   AttendanceStatus,
   HistoricalAnalyticsOverview,
@@ -26,6 +30,7 @@ import {
   SegmentedTabs,
   Stat,
 } from '../components/ui';
+import { AssessmentConfigEditor } from '../components/AssessmentConfigEditor';
 
 export type ProgressTab = 'attendance' | 'marks' | 'trends';
 
@@ -39,6 +44,7 @@ interface ProgressPageProps {
   attendanceSummary: OverallAttendanceSummary | null;
   internalBreakdowns: SubjectInternalBreakdown[];
   internalAssessments: InternalAssessment[];
+  assessmentBundle?: AssessmentSchemeBundle;
   performanceSummary: SemesterPerformanceSummary | null;
   academicRecord: SemesterAcademicRecord | null;
   subjectResults: SubjectResult[];
@@ -65,6 +71,7 @@ export const ProgressPage: React.FC<ProgressPageProps> = ({
   attendanceSummary,
   internalBreakdowns,
   internalAssessments,
+  assessmentBundle,
   performanceSummary,
   subjectResults,
   isReadOnly = false,
@@ -86,14 +93,19 @@ export const ProgressPage: React.FC<ProgressPageProps> = ({
   });
 
   // Inline Mark Editor state
+  const [configDrawerOpen, setConfigDrawerOpen] = useState(false);
   const [editingCell, setEditingCell] = useState<{
     subjectId: number;
     category: string;
     label: string;
+    componentId?: number | null;
+    defaultMax: number;
+    isManualFinal?: boolean;
     existing?: InternalAssessment;
   } | null>(null);
   const [cellObtained, setCellObtained] = useState('');
   const [cellMax, setCellMax] = useState('50');
+  const [cellStatus, setCellStatus] = useState<AssessmentStatus>('graded');
   const [savingCell, setSavingCell] = useState(false);
 
   // Analytics overview for Trends
@@ -186,16 +198,27 @@ export const ProgressPage: React.FC<ProgressPageProps> = ({
     subjectId: number,
     category: string,
     label: string,
-    existing?: InternalAssessment
+    defaultMax: number,
+    componentId?: number | null,
+    existing?: InternalAssessment,
+    isManualFinal: boolean = false
   ) => {
     if (isReadOnly) return;
-    setEditingCell({ subjectId, category, label, existing });
+    setEditingCell({ subjectId, category, label, componentId, defaultMax, isManualFinal, existing });
+    if (isManualFinal) {
+      const res = subjectResults.find((r) => r.subject_id === subjectId);
+      setCellObtained(res?.internal_marks_obtained != null ? String(res.internal_marks_obtained) : '');
+      setCellMax(res?.internal_marks_max != null ? String(res.internal_marks_max) : String(defaultMax));
+      setCellStatus('graded');
+      return;
+    }
     setCellObtained(
       existing?.obtained_marks !== null && existing?.obtained_marks !== undefined
         ? String(existing.obtained_marks)
         : ''
     );
-    setCellMax(existing ? String(existing.max_marks) : '50');
+    setCellMax(existing ? String(existing.max_marks) : String(defaultMax));
+    setCellStatus(existing?.status || 'graded');
   };
 
   const handleSaveInlineMark = async (e: React.FormEvent) => {
@@ -204,22 +227,47 @@ export const ProgressPage: React.FC<ProgressPageProps> = ({
     setSavingCell(true);
     try {
       const obtained = cellObtained.trim() === '' ? null : parseFloat(cellObtained);
-      const maxM = parseFloat(cellMax) || 50;
-      if (editingCell.existing) {
-        await api.performance.updateAssessment(editingCell.existing.id, {
-          obtained_marks: obtained,
-          max_marks: maxM,
-          status: obtained !== null ? 'graded' : 'awaiting_results',
-        });
+      const maxM = parseFloat(cellMax) || editingCell.defaultMax || 50;
+      if (editingCell.isManualFinal) {
+        if (!viewedSemester) return;
+        const existingRes = subjectResults.find((r) => r.subject_id === editingCell.subjectId);
+        if (existingRes) {
+          await api.performance.updateResult(existingRes.id, {
+            internal_marks_obtained: obtained,
+            internal_marks_max: maxM,
+            is_official: true,
+          });
+        } else {
+          await api.performance.createResult({
+            semester_id: viewedSemester.id,
+            subject_id: editingCell.subjectId,
+            internal_marks_obtained: obtained,
+            internal_marks_max: maxM,
+            is_official: true,
+          });
+        }
       } else {
-        await api.performance.createAssessment({
-          subject_id: editingCell.subjectId,
-          title: editingCell.label,
-          category: editingCell.category,
-          max_marks: maxM,
-          obtained_marks: obtained,
-          status: obtained !== null ? 'graded' : 'awaiting_results',
-        });
+        const effStatus: AssessmentStatus =
+          cellStatus === 'graded' && obtained === null ? 'awaiting_results' : cellStatus;
+        if (editingCell.existing) {
+          await api.performance.updateAssessment(editingCell.existing.id, {
+            component_id: editingCell.componentId ?? editingCell.existing.component_id ?? undefined,
+            obtained_marks:
+              effStatus === 'graded' ? obtained : null,
+            max_marks: maxM,
+            status: effStatus,
+          });
+        } else {
+          await api.performance.createAssessment({
+            subject_id: editingCell.subjectId,
+            component_id: editingCell.componentId ?? undefined,
+            title: editingCell.label,
+            category: editingCell.category,
+            max_marks: maxM,
+            obtained_marks: effStatus === 'graded' ? obtained : null,
+            status: effStatus,
+          });
+        }
       }
       setEditingCell(null);
       await onRefreshData();
@@ -230,6 +278,63 @@ export const ProgressPage: React.FC<ProgressPageProps> = ({
       setSavingCell(false);
     }
   };
+
+  // Group subjects by their resolved assessment scheme so unrelated structures aren't forced into shared columns
+  const subjectGroups = useMemo(() => {
+    const defaultFallback: AssessmentScheme = {
+      id: null,
+      calculation_method: 'sum_applicable',
+      final_max_marks: 100,
+      rounding_mode: 'half_up',
+      manual_final_only: false,
+      components: [
+        { name: 'Internal 1', component_type: 'exam', max_marks: 50, weight: 50, is_required: true, is_included: true, is_enabled: true, is_archived: false, sort_order: 0 },
+        { name: 'Internal 2', component_type: 'exam', max_marks: 50, weight: 50, is_required: true, is_included: true, is_enabled: true, is_archived: false, sort_order: 1 },
+      ],
+    };
+
+    const groups = new Map<
+      string,
+      {
+        key: string;
+        label: string;
+        scheme: AssessmentScheme;
+        activeComponents: AssessmentComponentItem[];
+        subjects: Subject[];
+      }
+    >();
+
+    for (const subj of subjects) {
+      const resolved = assessmentBundle?.resolved_by_subject?.[subj.id];
+      const scheme = resolved?.scheme ?? defaultFallback;
+      const activeComponents = (scheme.components || []).filter((c) => c.is_enabled && !c.is_archived);
+      const sig = scheme.manual_final_only
+        ? `manual:${scheme.final_max_marks}`
+        : `${scheme.id ?? 'def'}:${scheme.calculation_method}:${activeComponents
+            .map((c) => `${c.id ?? c.name}:${c.max_marks}`)
+            .join('|')}`;
+
+      if (!groups.has(sig)) {
+        const srcLabel =
+          resolved?.source === 'subject'
+            ? `${subj.code} custom`
+            : resolved?.source === 'category'
+            ? `${subj.category || 'Category'} template`
+            : scheme.manual_final_only
+            ? 'Manual final marks'
+            : 'Semester default';
+        groups.set(sig, {
+          key: sig,
+          label: srcLabel,
+          scheme,
+          activeComponents,
+          subjects: [],
+        });
+      }
+      groups.get(sig)!.subjects.push(subj);
+    }
+    return Array.from(groups.values());
+  }, [subjects, assessmentBundle]);
 
   return (
     <div className="space-y-6">
@@ -261,6 +366,17 @@ export const ProgressPage: React.FC<ProgressPageProps> = ({
           >
             <Plus className="w-4 h-4" />
             <span>Record attendance</span>
+          </Button>
+        )}
+
+        {activeTab === 'marks' && (
+          <Button
+            variant="secondary"
+            size="compact"
+            onClick={() => setConfigDrawerOpen(true)}
+          >
+            <SlidersHorizontal className="w-4 h-4" />
+            <span>Configure assessments</span>
           </Button>
         )}
       </div>
@@ -518,78 +634,181 @@ export const ProgressPage: React.FC<ProgressPageProps> = ({
             )}
           </HeroCard>
 
-          <Card title="Internal marks table" className="overflow-x-auto">
-            {subjects.length === 0 ? (
+          {subjects.length === 0 ? (
+            <Card title="Internal marks table">
               <EmptyNotice message="Add subjects first to record internal marks." />
-            ) : (
-              <table className="w-full text-left text-[14px] min-w-[680px]">
-                <thead>
-                  <tr className="border-b border-[var(--border)] text-[12px] font-semibold uppercase tracking-[0.06em] text-[var(--muted)]">
-                    <th className="py-2.5 px-3">Subject</th>
-                    <th className="py-2.5 px-3">Internal 1</th>
-                    <th className="py-2.5 px-3">Internal 2</th>
-                    <th className="py-2.5 px-3">Assignment</th>
-                    <th className="py-2.5 px-3">Lab</th>
-                    <th className="py-2.5 px-3">Total</th>
-                    <th className="py-2.5 px-3">Status</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-[var(--border)]">
-                  {subjects.map((subj) => {
-                    const bd = internalBreakdowns.find((x) => x.subject_id === subj.id);
-                    const subAssessments = internalAssessments.filter((a) => a.subject_id === subj.id);
-                    const findSlot = (cats: string[]) =>
-                      subAssessments.find((a) => cats.includes(a.category));
+            </Card>
+          ) : (
+            <div className="space-y-5">
+              {subjectGroups.map((group) => (
+                <Card
+                  key={group.key}
+                  title={
+                    subjectGroups.length > 1
+                      ? `Internal marks · ${group.label}`
+                      : 'Internal marks table'
+                  }
+                  headerRight={
+                    <Chip variant="neutral">
+                      {group.scheme.manual_final_only
+                        ? `Manual · Max ${group.scheme.final_max_marks}`
+                        : `${group.scheme.calculation_method.replace(/_/g, ' ')} · Max ${group.scheme.final_max_marks}`}
+                    </Chip>
+                  }
+                  className="overflow-x-auto"
+                >
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-left text-[14px] min-w-[640px]">
+                      <thead>
+                        <tr className="border-b border-[var(--border)] text-[12px] font-semibold uppercase tracking-[0.06em] text-[var(--muted)]">
+                          <th className="py-2.5 px-3">Subject</th>
+                          {group.scheme.manual_final_only ? (
+                            <th className="py-2.5 px-3">
+                              Final Internal (Max {group.scheme.final_max_marks})
+                            </th>
+                          ) : (
+                            group.activeComponents.map((comp) => (
+                              <th key={comp.id ?? comp.name} className="py-2.5 px-3 whitespace-nowrap">
+                                <span>{comp.name}</span>
+                                <span className="ml-1 text-[11px] font-normal normal-case text-[var(--muted)]">
+                                  ({comp.max_marks})
+                                </span>
+                                {!comp.is_included && (
+                                  <span className="ml-1 text-[10px] px-1.5 py-0.5 rounded-full bg-[var(--surface-soft)] text-[var(--muted)]">
+                                    Excl
+                                  </span>
+                                )}
+                              </th>
+                            ))
+                          )}
+                          <th className="py-2.5 px-3">Total</th>
+                          <th className="py-2.5 px-3">Status</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-[var(--border)]">
+                        {group.subjects.map((subj) => {
+                          const bd = internalBreakdowns.find((x) => x.subject_id === subj.id);
+                          const subAssessments = internalAssessments.filter((a) => a.subject_id === subj.id);
 
-                    const cols = [
-                      { key: 'internal_exam', label: 'Internal 1', item: findSlot(['internal_exam', 'model_exam']) },
-                      { key: 'continuous_assessment', label: 'Internal 2', item: findSlot(['continuous_assessment', 'quiz']) },
-                      { key: 'assignment', label: 'Assignment', item: findSlot(['assignment']) },
-                      { key: 'lab', label: 'Lab', item: findSlot(['lab', 'practical']) },
-                    ];
+                          const findAssessment = (comp: AssessmentComponentItem) =>
+                            subAssessments.find((a) => comp.id != null && a.component_id === comp.id) ||
+                            subAssessments.find((a) => a.title.toLowerCase() === comp.name.toLowerCase()) ||
+                            subAssessments.find((a) => {
+                              const n = comp.name.toLowerCase();
+                              if (n === 'internal 1') return ['internal_exam', 'model_exam'].includes(a.category);
+                              if (n === 'internal 2') return ['continuous_assessment', 'quiz'].includes(a.category);
+                              if (n === 'assignment') return a.category === 'assignment';
+                              if (n === 'lab') return ['lab', 'practical'].includes(a.category);
+                              return false;
+                            });
 
-                    return (
-                      <tr key={subj.id} className="hover:bg-[var(--surface-soft)]/50">
-                        <td className="py-3 px-3 font-semibold text-[var(--ink)]">
-                          {subj.code} · {subj.short_name || subj.name}
-                        </td>
-                        {cols.map((col) => (
-                          <td key={col.key} className="py-2 px-3">
-                            <button
-                              type="button"
-                              disabled={isReadOnly}
-                              onClick={() => openInlineMark(subj.id, col.key, col.label, col.item)}
-                              className="px-3 py-1.5 rounded-[10px] text-[13px] tabular-nums bg-[var(--surface-soft)] hover:bg-[var(--surface-hover)] text-[var(--ink)] transition-colors disabled:opacity-60"
-                            >
-                              {col.item && col.item.obtained_marks !== null && col.item.obtained_marks !== undefined
-                                ? `${col.item.obtained_marks}/${col.item.max_marks}`
-                                : 'Add'}
-                            </button>
-                          </td>
-                        ))}
-                        <td className="py-3 px-3 font-semibold tabular-nums text-[var(--ink)]">
-                          {bd && (bd.raw_max_sum ?? 0) > 0
-                            ? `${bd.raw_obtained_sum ?? 0}/${bd.raw_max_sum}`
-                            : '—'}
-                        </td>
-                        <td className="py-3 px-3">
-                          {bd && bd.status_label !== 'empty' ? (
-                            <Chip variant={bd.status_label === 'complete' ? 'good' : bd.status_label === 'blocked' ? 'risk' : 'neutral'}>
-                              {bd.status_label === 'complete'
-                                ? 'Complete'
-                                : bd.status_label === 'partial'
-                                ? 'Partial'
-                                : 'Blocked'}
-                            </Chip>
-                          ) : null}
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            )}
-          </Card>
+                          return (
+                            <tr key={subj.id} className="hover:bg-[var(--surface-soft)]/50">
+                              <td className="py-3 px-3 font-semibold text-[var(--ink)] whitespace-nowrap">
+                                {subj.code} · {subj.short_name || subj.name}
+                              </td>
+
+                              {group.scheme.manual_final_only ? (
+                                <td className="py-2 px-3">
+                                  <button
+                                    type="button"
+                                    disabled={isReadOnly}
+                                    onClick={() =>
+                                      openInlineMark(
+                                        subj.id,
+                                        'manual',
+                                        'Final Internal Marks',
+                                        group.scheme.final_max_marks,
+                                        null,
+                                        undefined,
+                                        true
+                                      )
+                                    }
+                                    className="px-3 py-1.5 rounded-[10px] text-[13px] tabular-nums bg-[var(--surface-soft)] hover:bg-[var(--surface-hover)] text-[var(--ink)] transition-colors disabled:opacity-60"
+                                  >
+                                    {bd?.official_internal_obtained != null
+                                      ? `${bd.official_internal_obtained}/${bd.official_internal_max ?? group.scheme.final_max_marks}`
+                                      : 'Enter final'}
+                                  </button>
+                                </td>
+                              ) : (
+                                group.activeComponents.map((comp) => {
+                                  const item = findAssessment(comp);
+                                  let cellLabel = 'Add';
+                                  if (item) {
+                                    if (item.status === 'absent') cellLabel = 'Absent';
+                                    else if (
+                                      item.status === 'exempted' ||
+                                      item.status === 'excused' ||
+                                      item.status === 'not_applicable'
+                                    ) {
+                                      cellLabel = item.status === 'not_applicable' ? 'N/A' : 'Exempted';
+                                    } else if (item.obtained_marks !== null && item.obtained_marks !== undefined) {
+                                      cellLabel = `${item.obtained_marks}/${item.max_marks}`;
+                                    }
+                                  }
+                                  return (
+                                    <td key={comp.id ?? comp.name} className="py-2 px-3">
+                                      <button
+                                        type="button"
+                                        disabled={isReadOnly}
+                                        onClick={() =>
+                                          openInlineMark(
+                                            subj.id,
+                                            comp.component_type || 'exam',
+                                            comp.name,
+                                            comp.max_marks,
+                                            comp.id ?? null,
+                                            item
+                                          )
+                                        }
+                                        className="px-3 py-1.5 rounded-[10px] text-[13px] tabular-nums bg-[var(--surface-soft)] hover:bg-[var(--surface-hover)] text-[var(--ink)] transition-colors disabled:opacity-60"
+                                      >
+                                        {cellLabel}
+                                      </button>
+                                    </td>
+                                  );
+                                })
+                              )}
+
+                              <td className="py-3 px-3 font-semibold tabular-nums text-[var(--ink)] whitespace-nowrap">
+                                {bd?.calculated_internal_score != null
+                                  ? `${bd.calculated_internal_score}/${bd.final_max_marks ?? group.scheme.final_max_marks}`
+                                  : bd && (bd.raw_max_sum ?? 0) > 0
+                                  ? `${bd.raw_obtained_sum ?? 0}/${bd.raw_max_sum}`
+                                  : '—'}
+                              </td>
+                              <td className="py-3 px-3">
+                                {bd && bd.status_label !== 'empty' ? (
+                                  <Chip
+                                    variant={
+                                      bd.status_label === 'complete'
+                                        ? 'good'
+                                        : bd.status_label === 'blocked'
+                                        ? 'risk'
+                                        : 'neutral'
+                                    }
+                                  >
+                                    {bd.is_manual_final
+                                      ? 'Manual'
+                                      : bd.status_label === 'complete'
+                                      ? 'Complete'
+                                      : bd.status_label === 'partial'
+                                      ? 'Provisional'
+                                      : 'Blocked'}
+                                  </Chip>
+                                ) : null}
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+                </Card>
+              ))}
+            </div>
+          )}
         </div>
       )}
 
@@ -777,17 +996,56 @@ export const ProgressPage: React.FC<ProgressPageProps> = ({
         onClose={() => setEditingCell(null)}
         title={editingCell ? `Edit ${editingCell.label}` : 'Edit marks'}
         footer={
-          <>
-            <Button variant="secondary" size="compact" onClick={() => setEditingCell(null)}>
-              Cancel
-            </Button>
-            <Button type="submit" form="cell-mark-form" size="compact" disabled={savingCell}>
-              {savingCell ? 'Saving...' : 'Save marks'}
-            </Button>
-          </>
+          <div className="w-full flex items-center justify-between gap-2">
+            {editingCell?.existing && !editingCell.isManualFinal ? (
+              <Button
+                type="button"
+                variant="danger"
+                size="compact"
+                onClick={async () => {
+                  if (!editingCell.existing) return;
+                  await api.performance.deleteAssessment(editingCell.existing.id);
+                  setEditingCell(null);
+                  await onRefreshData();
+                  onNotify('success', 'Mark removed', `${editingCell.label} cleared.`);
+                }}
+              >
+                <Trash2 className="w-3.5 h-3.5" />
+                <span>Delete</span>
+              </Button>
+            ) : (
+              <span />
+            )}
+            <div className="flex items-center gap-2">
+              <Button variant="secondary" size="compact" onClick={() => setEditingCell(null)}>
+                Cancel
+              </Button>
+              <Button type="submit" form="cell-mark-form" size="compact" disabled={savingCell}>
+                {savingCell ? 'Saving...' : 'Save marks'}
+              </Button>
+            </div>
+          </div>
         }
       >
         <form id="cell-mark-form" onSubmit={handleSaveInlineMark} className="space-y-4">
+          {!editingCell?.isManualFinal && (
+            <div>
+              <label className="block text-[13px] font-semibold text-[var(--ink-2)] mb-1.5">
+                Status
+              </label>
+              <select
+                value={cellStatus}
+                onChange={(e) => setCellStatus(e.target.value as AssessmentStatus)}
+                className="w-full px-3.5 text-[14px] app-input"
+              >
+                <option value="graded">Graded (scored)</option>
+                <option value="awaiting_results">Not yet entered / Pending</option>
+                <option value="absent">Absent</option>
+                <option value="exempted">Exempted</option>
+                <option value="not_applicable">Not applicable</option>
+              </select>
+            </div>
+          )}
           <div className="grid grid-cols-2 gap-3">
             <div>
               <label className="block text-[13px] font-semibold text-[var(--ink-2)] mb-1.5">
@@ -797,10 +1055,11 @@ export const ProgressPage: React.FC<ProgressPageProps> = ({
                 type="number"
                 step="0.5"
                 min="0"
+                disabled={!editingCell?.isManualFinal && cellStatus !== 'graded'}
                 value={cellObtained}
                 onChange={(e) => setCellObtained(e.target.value)}
                 placeholder="Leave blank if pending"
-                className="w-full px-3.5 text-[14px] app-input"
+                className="w-full px-3.5 text-[14px] app-input disabled:opacity-50"
               />
             </div>
             <div>
@@ -819,6 +1078,33 @@ export const ProgressPage: React.FC<ProgressPageProps> = ({
             </div>
           </div>
         </form>
+      </Drawer>
+
+      {/* Assessment Configuration Drawer */}
+      <Drawer
+        isOpen={configDrawerOpen}
+        onClose={() => setConfigDrawerOpen(false)}
+        size="wide"
+        title="Assessment configuration"
+        subtitle="Customise internal assessment components, weights, templates, and calculation rules"
+      >
+        <AssessmentConfigEditor
+          bundle={
+            assessmentBundle ?? {
+              semester_id: viewedSemester?.id ?? null,
+              schemes: [],
+              templates: [],
+              resolved_by_subject: {},
+            }
+          }
+          semesters={semesters}
+          viewedSemester={viewedSemester}
+          subjects={subjects}
+          isReadOnly={isReadOnly}
+          onRefresh={onRefreshData}
+          onNotify={(type, title, msg) => onNotify(type === 'info' ? 'success' : type, title, msg)}
+          onClose={() => setConfigDrawerOpen(false)}
+        />
       </Drawer>
     </div>
   );

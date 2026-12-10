@@ -1,7 +1,8 @@
 import React, { useMemo, useState } from 'react';
-import { Check, Plus, Trash2, Flag } from 'lucide-react';
+import { Check, Plus, Trash2, Flag, SlidersHorizontal } from 'lucide-react';
 import {
   AcademicRegulationProfile,
+  AssessmentSchemeBundle,
   PeriodTiming,
   ScheduleSessionReassignment,
   Semester,
@@ -10,6 +11,7 @@ import {
   SemesterSchedule,
   SemesterUpdatePayload,
   SettingsMap,
+  Subject,
 } from '../types';
 import {
   Button,
@@ -23,6 +25,7 @@ import {
 } from '../components/ui';
 import { ConfirmModal } from '../components/ConfirmModal';
 import { PeriodScheduleEditor } from '../components/PeriodScheduleEditor';
+import { AssessmentConfigEditor } from '../components/AssessmentConfigEditor';
 import { AcademicRulesPage } from './AcademicRulesPage';
 
 export type SetupTab = 'semesters' | 'rules' | 'schedule';
@@ -32,6 +35,9 @@ interface SetupPageProps {
   onChangeTab: (tab: SetupTab) => void;
   semesters: Semester[];
   viewedSemester: Semester | null;
+  subjects?: Subject[];
+  assessmentBundle?: AssessmentSchemeBundle;
+  onRefreshAssessments?: () => Promise<void>;
   regulationProfiles: AcademicRegulationProfile[];
   settings: SettingsMap;
   periodTimings?: PeriodTiming[];
@@ -67,6 +73,9 @@ export const SetupPage: React.FC<SetupPageProps> = ({
   onChangeTab,
   semesters,
   viewedSemester,
+  subjects = [],
+  assessmentBundle,
+  onRefreshAssessments,
   regulationProfiles,
   settings,
   periodTimings = [],
@@ -92,6 +101,7 @@ export const SetupPage: React.FC<SetupPageProps> = ({
   const [newMilestoneTitle, setNewMilestoneTitle] = useState('');
   const [newMilestoneDate, setNewMilestoneDate] = useState('');
   const [savingMilestone, setSavingMilestone] = useState(false);
+  const [assessDrawerOpen, setAssessDrawerOpen] = useState(false);
 
   const effectiveSchedule: SemesterSchedule = useMemo(
     () =>
@@ -297,6 +307,16 @@ export const SetupPage: React.FC<SetupPageProps> = ({
               onChange={setRulesMode}
               ariaLabel="Academic rules mode"
             />
+            {assessmentBundle && onRefreshAssessments && (
+              <Button
+                variant="secondary"
+                size="compact"
+                onClick={() => setAssessDrawerOpen(true)}
+              >
+                <SlidersHorizontal className="w-4 h-4" />
+                <span>Configure assessments</span>
+              </Button>
+            )}
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
@@ -636,6 +656,27 @@ export const SetupPage: React.FC<SetupPageProps> = ({
           </div>
         </form>
       </Drawer>
+
+      {assessmentBundle && onRefreshAssessments && (
+        <Drawer
+          isOpen={assessDrawerOpen}
+          onClose={() => setAssessDrawerOpen(false)}
+          size="wide"
+          title="Assessment configuration"
+          subtitle="Customise internal assessment components, weights, templates, and calculation rules"
+        >
+          <AssessmentConfigEditor
+            bundle={assessmentBundle}
+            semesters={semesters}
+            viewedSemester={viewedSemester}
+            subjects={subjects}
+            isReadOnly={viewedSemester?.status === 'archived'}
+            onRefresh={onRefreshAssessments}
+            onNotify={onNotify}
+            onClose={() => setAssessDrawerOpen(false)}
+          />
+        </Drawer>
+      )}
 
       <ConfirmModal
         isOpen={deleteSemTarget !== null}

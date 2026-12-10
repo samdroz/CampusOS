@@ -1,4 +1,5 @@
-import React, { useState, useEffect, useRef, useMemo } from 'react';
+import React, { useState, useEffect, useRef, useMemo, useCallback } from 'react';
+import { createPortal } from 'react-dom';
 import { Calendar as CalendarIcon, ChevronLeft, ChevronRight } from 'lucide-react';
 
 export interface DatePickerProps {
@@ -94,6 +95,35 @@ export const DatePicker: React.FC<DatePickerProps> = ({
   });
 
   const containerRef = useRef<HTMLDivElement>(null);
+  const triggerRef = useRef<HTMLDivElement>(null);
+  const popupRef = useRef<HTMLDivElement>(null);
+  const [popupPos, setPopupPos] = useState<{ top: number; left: number }>({ top: 0, left: 0 });
+
+  const updatePopupPosition = useCallback(() => {
+    const trigger = triggerRef.current;
+    if (!trigger) return;
+    const rect = trigger.getBoundingClientRect();
+    const margin = 12;
+    const popupWidth = popupRef.current?.offsetWidth || 288;
+    const popupHeight = popupRef.current?.offsetHeight || 320;
+    const vw = window.innerWidth;
+    const vh = window.innerHeight;
+
+    let left = rect.left;
+    if (left + popupWidth > vw - margin) {
+      left = rect.right - popupWidth;
+    }
+    left = Math.max(margin, Math.min(left, vw - popupWidth - margin));
+
+    let top = rect.bottom + 8;
+    if (top + popupHeight > vh - margin && rect.top - 8 - popupHeight >= margin) {
+      top = rect.top - 8 - popupHeight;
+    } else {
+      top = Math.max(margin, Math.min(top, vh - popupHeight - margin));
+    }
+
+    setPopupPos({ top, left });
+  }, []);
 
   useEffect(() => {
     if (!isEditing) {
@@ -108,8 +138,15 @@ export const DatePicker: React.FC<DatePickerProps> = ({
 
   useEffect(() => {
     if (!open) return;
+    updatePopupPosition();
+    const raf = window.requestAnimationFrame(updatePopupPosition);
     const onOutside = (e: MouseEvent) => {
-      if (containerRef.current && !containerRef.current.contains(e.target as Node)) {
+      const target = e.target as Node;
+      if (
+        containerRef.current &&
+        !containerRef.current.contains(target) &&
+        (!popupRef.current || !popupRef.current.contains(target))
+      ) {
         setOpen(false);
       }
     };
@@ -119,13 +156,18 @@ export const DatePicker: React.FC<DatePickerProps> = ({
         setOpen(false);
       }
     };
+    window.addEventListener('resize', updatePopupPosition);
+    window.addEventListener('scroll', updatePopupPosition, true);
     document.addEventListener('mousedown', onOutside);
     document.addEventListener('keydown', onKey, true);
     return () => {
+      window.cancelAnimationFrame(raf);
+      window.removeEventListener('resize', updatePopupPosition);
+      window.removeEventListener('scroll', updatePopupPosition, true);
       document.removeEventListener('mousedown', onOutside);
       document.removeEventListener('keydown', onKey, true);
     };
-  }, [open]);
+  }, [open, updatePopupPosition]);
 
   const calendarCells = useMemo(() => {
     const year = viewDate.getFullYear();
@@ -199,7 +241,7 @@ export const DatePicker: React.FC<DatePickerProps> = ({
 
   return (
     <div className={`relative ${className}`} ref={containerRef}>
-      <div className="relative flex items-center">
+      <div className="relative flex items-center" ref={triggerRef}>
         <input
           id={id}
           type="text"
@@ -235,13 +277,24 @@ export const DatePicker: React.FC<DatePickerProps> = ({
         </p>
       )}
 
-      {open && !disabled && (
-        <div
-          role="dialog"
-          aria-label={`${ariaLabel} calendar`}
-          style={{ boxShadow: 'var(--shadow-pop)' }}
-          className="absolute left-0 mt-2 w-72 rounded-[18px] bg-[var(--surface)] border border-[var(--border)] p-3.5 z-50 animate-fadeIn"
-        >
+      {open &&
+        !disabled &&
+        createPortal(
+          <div
+            ref={popupRef}
+            role="dialog"
+            aria-label={`${ariaLabel} calendar`}
+            onMouseDown={(e) => e.stopPropagation()}
+            onClick={(e) => e.stopPropagation()}
+            style={{
+              boxShadow: 'var(--shadow-pop)',
+              position: 'fixed',
+              top: `${popupPos.top}px`,
+              left: `${popupPos.left}px`,
+              zIndex: 70,
+            }}
+            className="w-72 max-w-[calc(100vw-24px)] rounded-[18px] bg-[var(--surface)] border border-[var(--border)] p-3.5 animate-modal-in"
+          >
           <div className="flex items-center justify-between gap-1.5 mb-3">
             <button
               type="button"
@@ -361,8 +414,9 @@ export const DatePicker: React.FC<DatePickerProps> = ({
               </button>
             )}
           </div>
-        </div>
-      )}
+        </div>,
+          document.body
+        )}
     </div>
   );
 };

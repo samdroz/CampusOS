@@ -5,6 +5,12 @@ from sqlalchemy.orm import Session
 from backend.app.core.database import get_db
 from backend.app.core.security import verify_csrf_protection
 from backend.app.schemas.performance import (
+    AssessmentCopySemesterRequest,
+    AssessmentImpactCheckOut,
+    AssessmentSchemeBundleOut,
+    AssessmentSchemeOut,
+    AssessmentSchemeUpsert,
+    AssessmentTemplateSaveRequest,
     GpaTargetSimulatorOut,
     GpaTargetSimulatorRequest,
     InternalAssessmentCreate,
@@ -19,6 +25,14 @@ from backend.app.schemas.performance import (
     SubjectResultCreate,
     SubjectResultOut,
     SubjectResultUpdate,
+)
+from backend.app.services.assessment_scheme_service import (
+    check_assessment_scheme_impact,
+    copy_semester_assessment_schemes,
+    delete_assessment_scheme,
+    get_assessment_scheme_bundle,
+    save_custom_assessment_template,
+    upsert_assessment_scheme,
 )
 from backend.app.services.performance_service import (
     create_internal_assessment,
@@ -156,6 +170,72 @@ def delete_assessment(assessment_id: int, db: Session = Depends(get_db)):
 @router.get("/semesters/{semester_id}/internal-breakdowns", response_model=List[SubjectInternalBreakdownOut])
 def get_internal_breakdowns(semester_id: int, db: Session = Depends(get_db)):
     return get_semester_internal_breakdowns(db, semester_id=semester_id)
+
+
+@router.get("/assessment-schemes", response_model=AssessmentSchemeBundleOut)
+def get_assessment_schemes(
+    semester_id: Optional[int] = Query(None),
+    db: Session = Depends(get_db),
+):
+    return get_assessment_scheme_bundle(db, semester_id=semester_id)
+
+
+@router.post("/assessment-schemes/impact-check", response_model=AssessmentImpactCheckOut)
+def post_assessment_scheme_impact_check(
+    data: AssessmentSchemeUpsert,
+    db: Session = Depends(get_db),
+):
+    return check_assessment_scheme_impact(db, data)
+
+
+@router.put(
+    "/assessment-schemes",
+    response_model=AssessmentSchemeOut,
+    dependencies=[Depends(verify_csrf_protection)],
+)
+def put_assessment_scheme(
+    data: AssessmentSchemeUpsert,
+    db: Session = Depends(get_db),
+):
+    return upsert_assessment_scheme(db, data)
+
+
+@router.delete(
+    "/assessment-schemes/{scheme_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+    dependencies=[Depends(verify_csrf_protection)],
+)
+def remove_assessment_scheme(
+    scheme_id: int,
+    db: Session = Depends(get_db),
+):
+    delete_assessment_scheme(db, scheme_id)
+    return None
+
+
+@router.post(
+    "/assessment-schemes/templates",
+    response_model=AssessmentSchemeOut,
+    status_code=status.HTTP_201_CREATED,
+    dependencies=[Depends(verify_csrf_protection)],
+)
+def post_assessment_template(
+    data: AssessmentTemplateSaveRequest,
+    db: Session = Depends(get_db),
+):
+    return save_custom_assessment_template(db, data)
+
+
+@router.post(
+    "/assessment-schemes/copy-semester",
+    response_model=AssessmentSchemeBundleOut,
+    dependencies=[Depends(verify_csrf_protection)],
+)
+def post_copy_semester_schemes(
+    data: AssessmentCopySemesterRequest,
+    db: Session = Depends(get_db),
+):
+    return copy_semester_assessment_schemes(db, data)
 
 
 @router.post(

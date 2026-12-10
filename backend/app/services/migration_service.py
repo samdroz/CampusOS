@@ -12,7 +12,7 @@ from sqlalchemy.engine import Engine
 
 from backend.app.core.database import Base
 
-CURRENT_SCHEMA_VERSION = 8
+CURRENT_SCHEMA_VERSION = 9
 
 MIGRATION_CHECKSUM_001 = hashlib.sha256(b"001_v1_1_0_academic_lifecycle").hexdigest()
 MIGRATION_CHECKSUM_002 = hashlib.sha256(b"002_v1_1_0_academic_rules").hexdigest()
@@ -22,6 +22,7 @@ MIGRATION_CHECKSUM_005 = hashlib.sha256(b"005_v1_1_0_backup_history").hexdigest(
 MIGRATION_CHECKSUM_006 = hashlib.sha256(b"006_v1_2_0_design_overhaul").hexdigest()
 MIGRATION_CHECKSUM_007 = hashlib.sha256(b"007_profile_avatar_customisation").hexdigest()
 MIGRATION_CHECKSUM_008 = hashlib.sha256(b"008_customisable_timetable_schedule").hexdigest()
+MIGRATION_CHECKSUM_009 = hashlib.sha256(b"009_customisable_internal_assessments").hexdigest()
 MIGRATION_CHECKSUMS: Dict[int, str] = {
     1: MIGRATION_CHECKSUM_001,
     2: MIGRATION_CHECKSUM_002,
@@ -31,6 +32,7 @@ MIGRATION_CHECKSUMS: Dict[int, str] = {
     6: MIGRATION_CHECKSUM_006,
     7: MIGRATION_CHECKSUM_007,
     8: MIGRATION_CHECKSUM_008,
+    9: MIGRATION_CHECKSUM_009,
 }
 
 
@@ -248,6 +250,8 @@ def _verify_v110_schema_and_integrity(conn: sqlite3.Connection) -> int:
         "period_timings",
         "semester_schedule_days",
         "semester_milestones",
+        "assessment_schemes",
+        "assessment_components",
         "notes",
         "settings",
         "student_profile",
@@ -324,6 +328,7 @@ def _record_all_baseline_migrations(conn: sqlite3.Connection) -> None:
         (6, "006_v1_2_0_design_overhaul", MIGRATION_CHECKSUM_006),
         (7, "007_profile_avatar_customisation", MIGRATION_CHECKSUM_007),
         (8, "008_customisable_timetable_schedule", MIGRATION_CHECKSUM_008),
+        (9, "009_customisable_internal_assessments", MIGRATION_CHECKSUM_009),
     ):
         conn.execute(
             """
@@ -1855,6 +1860,86 @@ def _apply_008_customisable_timetable_schedule(
         raise
 
 
+def _apply_009_customisable_assessments(
+    conn: sqlite3.Connection,
+    pre_step_hook: Optional[Callable[[str], None]] = None,
+    in_transaction: bool = False,
+    commit: bool = True,
+) -> None:
+    """
+    Executes migration 009 (v1.2.0 customisable internal assessments):
+    - Creates assessment_schemes and assessment_components tables.
+    - Adds nullable component_id column to internal_assessments.
+    """
+    now_iso = datetime.utcnow().strftime("%Y-%m-%d %H:%M:%S.%f")
+    if not in_transaction:
+        conn.execute("PRAGMA foreign_keys=OFF")
+        conn.execute("BEGIN IMMEDIATE")
+
+    try:
+        conn.execute(
+            """
+            CREATE TABLE IF NOT EXISTS assessment_schemes (
+                id INTEGER PRIMARY KEY,
+                semester_id INTEGER REFERENCES semesters(id) ON DELETE CASCADE,
+                subject_category VARCHAR(40),
+                subject_id INTEGER REFERENCES subjects(id) ON DELETE CASCADE,
+                template_name VARCHAR(120),
+                calculation_method VARCHAR(40) NOT NULL DEFAULT 'sum_applicable',
+                best_n_count INTEGER,
+                final_max_marks FLOAT NOT NULL DEFAULT 100.0,
+                rounding_mode VARCHAR(20) NOT NULL DEFAULT 'half_up',
+                min_passing_marks FLOAT,
+                manual_final_only BOOLEAN NOT NULL DEFAULT 0,
+                created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+            )
+            """
+        )
+        conn.execute(
+            """
+            CREATE TABLE IF NOT EXISTS assessment_components (
+                id INTEGER PRIMARY KEY,
+                scheme_id INTEGER NOT NULL REFERENCES assessment_schemes(id) ON DELETE CASCADE,
+                name VARCHAR(100) NOT NULL,
+                component_type VARCHAR(40) NOT NULL DEFAULT 'exam',
+                max_marks FLOAT NOT NULL DEFAULT 100.0,
+                weight FLOAT,
+                is_required BOOLEAN NOT NULL DEFAULT 1,
+                is_included BOOLEAN NOT NULL DEFAULT 1,
+                is_enabled BOOLEAN NOT NULL DEFAULT 1,
+                is_archived BOOLEAN NOT NULL DEFAULT 0,
+                sort_order INTEGER NOT NULL DEFAULT 0
+            )
+            """
+        )
+        ia_cols = _get_columns(conn, "internal_assessments")
+        if "component_id" not in ia_cols:
+            conn.execute(
+                "ALTER TABLE internal_assessments ADD COLUMN component_id INTEGER REFERENCES assessment_components(id) ON DELETE SET NULL"
+            )
+
+        if pre_step_hook:
+            pre_step_hook("before_record_version_9")
+
+        conn.execute(
+            """
+            INSERT INTO schema_migrations (version, name, checksum, applied_at)
+            VALUES (9, '009_customisable_internal_assessments', ?, ?)
+            """,
+            (MIGRATION_CHECKSUM_009, now_iso),
+        )
+        if commit:
+            conn.execute("COMMIT")
+            conn.execute("PRAGMA foreign_keys=ON")
+    except Exception:
+        try:
+            conn.execute("ROLLBACK")
+        except sqlite3.Error:
+            pass
+        raise
+
+
 def _acquire_locked_backup_and_txn(
     db_path: Path,
     backup_dir: Optional[Path] = None,
@@ -2086,6 +2171,13 @@ def ensure_database_migrated(
                 )
             if current_version < 8:
                 _apply_008_customisable_timetable_schedule(
+                    mig_conn,
+                    pre_step_hook=pre_step_hook,
+                    in_transaction=True,
+                    commit=False,
+                )
+            if current_version < 9:
+                _apply_009_customisable_assessments(
                     mig_conn,
                     pre_step_hook=pre_step_hook,
                     in_transaction=True,

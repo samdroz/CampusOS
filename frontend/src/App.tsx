@@ -32,6 +32,7 @@ import { api, setApiBaseUrl } from './api/client';
 import {
   AcademicRegulationProfile,
   AcademicRiskOverview,
+  AssessmentSchemeBundle,
   InternalAssessment,
   Semester,
   SemesterAcademicRecord,
@@ -258,6 +259,12 @@ const MainApp: React.FC = () => {
   const [subjectResults, setSubjectResults] = useState<SubjectResult[]>([]);
   const [internalAssessments, setInternalAssessments] = useState<InternalAssessment[]>([]);
   const [internalBreakdowns, setInternalBreakdowns] = useState<SubjectInternalBreakdown[]>([]);
+  const [assessmentBundle, setAssessmentBundle] = useState<AssessmentSchemeBundle>({
+    semester_id: null,
+    schemes: [],
+    templates: [],
+    resolved_by_subject: {},
+  });
   const [riskOverview, setRiskOverview] = useState<AcademicRiskOverview | null>(null);
   const [periodTimings, setPeriodTimings] = useState<PeriodTiming[]>([]);
   const [semesterSchedule, setSemesterSchedule] = useState<SemesterSchedule>({
@@ -411,6 +418,7 @@ const MainApp: React.FC = () => {
         timingsResp,
         scheduleResp,
         milestonesResp,
+        assessBundleResp,
       ] = await Promise.all([
         capture('dashboard', () => api.dashboard.get(targetSemesterId, reqInit)),
         capture('subjects', () => api.subjects.list(targetSemesterId, reqInit)),
@@ -470,6 +478,12 @@ const MainApp: React.FC = () => {
               return [];
             })
           : Promise.resolve([] as SemesterMilestone[]),
+        targetSemesterId !== null && typeof api.performance.assessmentSchemes === 'function'
+          ? api.performance.assessmentSchemes(targetSemesterId, reqInit).catch((e: unknown) => {
+              if (isAbortError(e)) throw e;
+              return null as AssessmentSchemeBundle | null;
+            })
+          : Promise.resolve(null as AssessmentSchemeBundle | null),
       ]);
 
       if (gen !== fetchGenRef.current || controller.signal.aborted) {
@@ -501,6 +515,9 @@ const MainApp: React.FC = () => {
         setPeriodTimings(timingsResp || []);
       }
       setMilestones(milestonesResp || []);
+      if (assessBundleResp) {
+        setAssessmentBundle(assessBundleResp);
+      }
     } catch (err: any) {
       if (isAbortError(err)) return;
       if (gen === fetchGenRef.current) {
@@ -1280,6 +1297,7 @@ const MainApp: React.FC = () => {
                 attendanceSummary={attendanceSummary}
                 internalBreakdowns={internalBreakdowns}
                 internalAssessments={internalAssessments}
+                assessmentBundle={assessmentBundle}
                 performanceSummary={performanceSummary}
                 academicRecord={academicRecord}
                 subjectResults={subjectResults}
@@ -1301,6 +1319,9 @@ const MainApp: React.FC = () => {
                 onChangeTab={setSetupTab}
                 semesters={semesters}
                 viewedSemester={viewedSemester}
+                subjects={subjects}
+                assessmentBundle={assessmentBundle}
+                onRefreshAssessments={() => loadSemesterScopedData(viewedSemester?.id ?? null)}
                 regulationProfiles={regulationProfiles}
                 settings={settings}
                 periodTimings={periodTimings}

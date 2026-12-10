@@ -785,7 +785,9 @@ export type AssessmentStatus =
   | 'graded'
   | 'absent'
   | 'excused'
-  | 'cancelled';
+  | 'cancelled'
+  | 'exempted'
+  | 'not_applicable';
 
 export interface SemesterAcademicRecord {
   id?: number | null;
@@ -841,6 +843,7 @@ export interface InternalAssessment {
   subject_name?: string | null;
   exam_id?: number | null;
   assignment_id?: number | null;
+  component_id?: number | null;
   title: string;
   category: string;
   assessment_date?: string | null;
@@ -875,8 +878,62 @@ export interface SubjectInternalBreakdown {
   calculated_internal_percentage?: number | null;
   official_internal_obtained?: number | null;
   official_internal_max?: number | null;
+  scheme_id?: number | null;
+  scheme_source?: 'subject' | 'category' | 'semester' | 'default' | string;
+  final_max_marks?: number;
+  calculated_internal_score?: number | null;
+  is_manual_final?: boolean;
+  is_provisional?: boolean;
   status_label: 'complete' | 'partial' | 'empty' | 'blocked';
   breakdown_notes: string[];
+}
+
+export interface AssessmentComponentItem {
+  id?: number;
+  name: string;
+  component_type: string;
+  max_marks: number;
+  weight?: number | null;
+  is_required: boolean;
+  is_included: boolean;
+  is_enabled: boolean;
+  is_archived: boolean;
+  sort_order: number;
+}
+
+export interface AssessmentScheme {
+  id?: number | null;
+  semester_id?: number | null;
+  subject_category?: string | null;
+  subject_id?: number | null;
+  template_name?: string | null;
+  calculation_method: string;
+  best_n_count?: number | null;
+  final_max_marks: number;
+  rounding_mode: string;
+  min_passing_marks?: number | null;
+  manual_final_only: boolean;
+  components: AssessmentComponentItem[];
+}
+
+export interface ResolvedSubjectScheme {
+  source: 'subject' | 'category' | 'semester' | 'default';
+  scheme: AssessmentScheme;
+}
+
+export interface AssessmentSchemeBundle {
+  semester_id?: number | null;
+  schemes: AssessmentScheme[];
+  templates: AssessmentScheme[];
+  resolved_by_subject: Record<number, ResolvedSubjectScheme>;
+}
+
+export interface AssessmentImpactItem {
+  component_id: number;
+  component_name: string;
+  reason: string;
+  affected_records_count: number;
+  affected_subject_names: string[];
 }
 
 export interface SemesterPerformanceSummary {

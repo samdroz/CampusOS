@@ -388,4 +388,38 @@ test.describe.serial('CampusOS v1.2.0 — End-to-End Acceptance Suite', () => {
     await page.reload();
     await expect(page.locator('html')).toHaveAttribute('data-motion', 'reduced');
   });
+
+  test('7. DatePicker End Date stays inside viewport & Dynamic Internal Assessments work end-to-end', async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.goto('/');
+
+    // 1. DatePicker End Date inside Add Event drawer stays within viewport & causes no horizontal scroll
+    await page.getByRole('complementary').getByRole('button', { name: /Classes/i }).click();
+    await page.getByRole('tab', { name: 'Calendar' }).click();
+    await page.getByRole('button', { name: /\+ Event/i }).first().click();
+
+    await page.getByRole('button', { name: /Open calendar for Event end date/i }).click();
+    const calPopup = page.getByRole('dialog', { name: /Event end date calendar/i });
+    await expect(calPopup).toBeVisible();
+    const box = await calPopup.boundingBox();
+    expect(box).not.toBeNull();
+    expect(box!.x).toBeGreaterThanOrEqual(12);
+    expect(box!.x + box!.width).toBeLessThanOrEqual(1280 - 12);
+    await page.keyboard.press('Escape');
+    await page.getByRole('button', { name: 'Cancel', exact: true }).click();
+
+    // 2. Progress > Marks > Configure assessments (Three internal examinations)
+    await page.getByRole('complementary').getByRole('button', { name: /Progress/i }).click();
+    await page.getByRole('tab', { name: 'Marks' }).click();
+    await page.getByRole('button', { name: /Configure assessments/i }).click();
+    await expect(page.getByRole('dialog', { name: 'Assessment configuration' })).toBeVisible();
+
+    await page.getByLabel('Load starter template').selectOption('three_internals');
+    await page.getByRole('button', { name: /Save changes/i }).click();
+    await expect(page.getByRole('dialog', { name: 'Assessment configuration' })).toHaveCount(0);
+
+    // Table now displays Internal 1, Internal 2, Internal 3 and NO Assignment/Lab columns
+    await expect(page.getByRole('columnheader', { name: /Internal 3/i })).toBeVisible();
+    await expect(page.getByRole('columnheader', { name: /Assignment/i })).toHaveCount(0);
+  });
 });

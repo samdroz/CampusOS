@@ -33,6 +33,9 @@ export const Drawer: React.FC<DrawerProps> = ({
     previousFocusRef.current = document.activeElement as HTMLElement | null;
 
     const timer = window.setTimeout(() => {
+      if (panelRef.current && panelRef.current.contains(document.activeElement)) {
+        return;
+      }
       const firstFocusable = panelRef.current?.querySelector<HTMLElement>(
         'input, select, textarea, button:not([data-close-btn="true"])'
       );

@@ -14,6 +14,7 @@ from typing import Dict, List, Optional, Tuple
 from backend.app.models.models import (
     AcademicRegulationProfile,
     AcademicRegulationVersion,
+    AssessmentScheme,
     InternalAssessment,
     Semester,
     SemesterAcademicRecord,
@@ -77,10 +78,25 @@ def compute_subject_internal_breakdown(
     subject: Subject,
     assessments: List[InternalAssessment],
     official_result: Optional[SubjectResult] = None,
+    scheme: Optional[AssessmentScheme] = None,
+    scheme_source: str = "default",
 ) -> SubjectInternalBreakdownOut:
     override = parse_subject_override(subject.rule_override_json)
     eff = resolve_subject_effective_rules(rules, subject.category or "theory", override)
     prec = rules.precision
+
+    has_subject_rule_strategy = bool(override and override.assessment_strategy)
+    if scheme is not None and (scheme_source == "subject" or not has_subject_rule_strategy):
+        strategy = "manual" if scheme.manual_final_only else scheme.calculation_method
+    else:
+        strategy = eff.assessment_strategy
+    best_n_count = (
+        scheme.best_n_count
+        if scheme is not None and scheme.best_n_count and (scheme_source == "subject" or not has_subject_rule_strategy)
+        else eff.best_n_count
+    )
+    final_max_marks = float(scheme.final_max_marks) if scheme is not None else 100.0
+    comp_by_id = {c.id: c for c in scheme.components} if scheme is not None else {}
 
     applicable_scores: List[AssessmentComponentScore] = []
     graded_count = 0
@@ -106,14 +122,26 @@ def compute_subject_internal_breakdown(
         manual_official_pct = float(round_decimal(pct, prec))
 
     for ia in assessments:
+        linked_comp = comp_by_id.get(ia.component_id) if ia.component_id else None
+        if linked_comp is not None and (
+            linked_comp.is_archived or not linked_comp.is_enabled or not linked_comp.is_included
+        ):
+            excused_cancelled_count += 1
+            continue
+
+        comp_weight = (
+            ia.weight
+            if ia.weight is not None
+            else (linked_comp.weight if linked_comp is not None and linked_comp.weight is not None else ia.max_marks)
+        )
         st = (ia.status or "upcoming").lower()
-        if st in ("excused", "cancelled") or not ia.counts_toward_internal:
+        if st in ("excused", "cancelled", "exempted", "not_applicable") or not ia.counts_toward_internal:
             excused_cancelled_count += 1
             applicable_scores.append(
                 AssessmentComponentScore(
                     obtained=0.0,
                     maximum=float(ia.max_marks),
-                    weight=float(ia.weight if ia.weight is not None else ia.max_marks),
+                    weight=float(comp_weight),
                     is_applicable=False,
                     is_completed=False,
                 )
@@ -129,7 +157,7 @@ def compute_subject_internal_breakdown(
                     AssessmentComponentScore(
                         obtained=0.0,
                         maximum=float(ia.max_marks),
-                        weight=float(ia.weight if ia.weight is not None else ia.max_marks),
+                        weight=float(comp_weight),
                         is_applicable=True,
                         is_completed=True,
                     )
@@ -142,14 +170,13 @@ def compute_subject_internal_breakdown(
                 notes.append(f"'{ia.title}': absent excluded per missing_grade_policy=exclude.")
             continue
 
-        # Upcoming, awaiting_results, or missing obtained_marks -> NEVER treated as 0
         if st in ("upcoming", "awaiting_results") or ia.obtained_marks is None:
             missing_count += 1
             applicable_scores.append(
                 AssessmentComponentScore(
                     obtained=0.0,
                     maximum=float(ia.max_marks),
-                    weight=float(ia.weight if ia.weight is not None else ia.max_marks),
+                    weight=float(comp_weight),
                     is_applicable=True,
                     is_completed=False,
                 )
@@ -164,7 +191,7 @@ def compute_subject_internal_breakdown(
             AssessmentComponentScore(
                 obtained=float(ia.obtained_marks),
                 maximum=float(ia.max_marks),
-                weight=float(ia.weight if ia.weight is not None else ia.max_marks),
+                weight=float(comp_weight),
                 is_applicable=True,
                 is_completed=True,
             )
@@ -176,35 +203,42 @@ def compute_subject_internal_breakdown(
 
     calc_pct: Optional[float] = None
     if not blocked_by_absent:
-        if eff.assessment_strategy == "completion":
+        if strategy == "completion":
             calc_pct = aggregate_assessments(
                 applicable_scores,
                 strategy="completion",
                 precision=prec,
             )
-        elif eff.assessment_strategy == "manual":
+        elif strategy == "manual":
             calc_pct = manual_official_pct
             if calc_pct is None:
                 notes.append("Strategy is 'manual'; enter official internal marks to derive percentage.")
         else:
-            # Evaluate using only completed graded items unless strategy explicitly handles missing
             completed_applicable = [c for c in applicable_scores if c.is_applicable and c.is_completed]
             if completed_applicable:
                 calc_pct = aggregate_assessments(
                     completed_applicable,
-                    strategy=eff.assessment_strategy,
-                    best_n_count=eff.best_n_count,
+                    strategy=strategy,
+                    best_n_count=best_n_count,
                     normalize_to=eff.normalize_to,
                     threshold_min_percentage=eff.threshold_min_percentage,
                     manual_score=manual_official_pct,
                     precision=prec,
                 )
-                # Ensure strategy cannot exceed 100% unless explicitly normalized above 100
-                if calc_pct is not None and eff.assessment_strategy != "normalized":
+                if calc_pct is not None and strategy != "normalized":
                     calc_pct = min(calc_pct, 100.0)
+
+    is_manual_final = strategy == "manual"
+    calc_score: Optional[float] = None
+    if calc_pct is not None:
+        calc_score = float(
+            round_decimal((to_decimal(calc_pct) / Decimal("100")) * to_decimal(final_max_marks), prec)
+        )
 
     if blocked_by_absent:
         status_label = "blocked"
+    elif is_manual_final and manual_official_pct is not None:
+        status_label = "complete"
     elif len(assessments) == 0:
         status_label = "empty"
     elif missing_count > 0 or (absent_count > 0 and rules.grading_scale.missing_grade_policy == "exclude"):
@@ -218,7 +252,7 @@ def compute_subject_internal_breakdown(
         subject_name=subject.name,
         subject_category=subject.category or "theory",
         credits=float(subject.credits),
-        strategy_used=eff.assessment_strategy,
+        strategy_used=strategy,
         internal_weight=float(eff.internal_weight),
         external_weight=float(eff.external_weight),
         total_assessments=len(assessments),
@@ -232,6 +266,12 @@ def compute_subject_internal_breakdown(
         calculated_internal_percentage=calc_pct,
         official_internal_obtained=official_result.internal_marks_obtained if official_result else None,
         official_internal_max=official_result.internal_marks_max if official_result else None,
+        scheme_id=scheme.id if scheme is not None else None,
+        scheme_source=scheme_source,
+        final_max_marks=final_max_marks,
+        calculated_internal_score=calc_score,
+        is_manual_final=is_manual_final,
+        is_provisional=(status_label == "partial"),
         status_label=status_label,
         breakdown_notes=notes,
     )
@@ -595,6 +635,8 @@ def predict_internal_external_outcome(
     assessments: List[InternalAssessment],
     req: InternalExternalPredictorRequest,
     official_result: Optional[SubjectResult] = None,
+    scheme: Optional[AssessmentScheme] = None,
+    scheme_source: str = "default",
 ) -> InternalExternalPredictorOut:
     override = parse_subject_override(subject.rule_override_json)
     eff = resolve_subject_effective_rules(rules, subject.category or "theory", override)
@@ -605,7 +647,14 @@ def predict_internal_external_outcome(
     ext_w = to_decimal(eff.external_weight)
     total_w = int_w + ext_w
 
-    breakdown = compute_subject_internal_breakdown(rules, subject, assessments, official_result=official_result)
+    breakdown = compute_subject_internal_breakdown(
+        rules,
+        subject,
+        assessments,
+        official_result=official_result,
+        scheme=scheme,
+        scheme_source=scheme_source,
+    )
     cur_int = to_decimal(breakdown.calculated_internal_percentage) if breakdown.calculated_internal_percentage is not None else None
     if cur_int is None and breakdown.official_internal_obtained is not None and breakdown.official_internal_max and breakdown.official_internal_max > 0:
         cur_int = (to_decimal(breakdown.official_internal_obtained) / to_decimal(breakdown.official_internal_max)) * Decimal("100")

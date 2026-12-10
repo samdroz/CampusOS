@@ -283,6 +283,7 @@ class InternalAssessment(Base):
     )
     exam_id = Column(Integer, ForeignKey("exams.id", ondelete="SET NULL"), nullable=True, index=True)
     assignment_id = Column(Integer, ForeignKey("assignments.id", ondelete="SET NULL"), nullable=True, index=True)
+    component_id = Column(Integer, ForeignKey("assessment_components.id", ondelete="SET NULL"), nullable=True, index=True)
     title = Column(String(200), nullable=False)
     category = Column(String(60), default="continuous_assessment", nullable=False)
     assessment_date = Column(String(20), nullable=True)
@@ -521,3 +522,50 @@ class SemesterMilestone(Base):
     created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
 
     semester = relationship("Semester", back_populates="milestones")
+
+
+class AssessmentScheme(Base):
+    """Configurable assessment structure at semester, category, subject, or reusable template scope."""
+
+    __tablename__ = "assessment_schemes"
+
+    id = Column(Integer, primary_key=True, index=True)
+    semester_id = Column(Integer, ForeignKey("semesters.id", ondelete="CASCADE"), nullable=True, index=True)
+    subject_category = Column(String(40), nullable=True, index=True)
+    subject_id = Column(Integer, ForeignKey("subjects.id", ondelete="CASCADE"), nullable=True, index=True)
+    template_name = Column(String(120), nullable=True)
+    calculation_method = Column(String(40), default="sum_applicable", nullable=False)
+    best_n_count = Column(Integer, nullable=True)
+    final_max_marks = Column(Float, default=100.0, nullable=False)
+    rounding_mode = Column(String(20), default="half_up", nullable=False)
+    min_passing_marks = Column(Float, nullable=True)
+    manual_final_only = Column(Boolean, default=False, nullable=False)
+    created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
+    updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow, nullable=False)
+
+    components = relationship(
+        "AssessmentComponent",
+        back_populates="scheme",
+        cascade="all, delete-orphan",
+        order_by="AssessmentComponent.sort_order.asc()",
+    )
+
+
+class AssessmentComponent(Base):
+    """Individual configurable assessment column inside an AssessmentScheme."""
+
+    __tablename__ = "assessment_components"
+
+    id = Column(Integer, primary_key=True, index=True)
+    scheme_id = Column(Integer, ForeignKey("assessment_schemes.id", ondelete="CASCADE"), nullable=False, index=True)
+    name = Column(String(100), nullable=False)
+    component_type = Column(String(40), default="exam", nullable=False)
+    max_marks = Column(Float, default=100.0, nullable=False)
+    weight = Column(Float, nullable=True)
+    is_required = Column(Boolean, default=True, nullable=False)
+    is_included = Column(Boolean, default=True, nullable=False)
+    is_enabled = Column(Boolean, default=True, nullable=False)
+    is_archived = Column(Boolean, default=False, nullable=False)
+    sort_order = Column(Integer, default=0, nullable=False)
+
+    scheme = relationship("AssessmentScheme", back_populates="components")

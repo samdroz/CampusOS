@@ -12,6 +12,9 @@ import {
   CalendarEvent,
   UnifiedCalendarFeed,
   Note,
+  AssessmentImpactItem,
+  AssessmentScheme,
+  AssessmentSchemeBundle,
   PeriodTiming,
   SemesterSchedule,
   ScheduleAffectedSession,
@@ -352,6 +355,67 @@ export const api = {
         `/performance/semesters/${semesterId}/internal-breakdowns`,
         options
       ),
+    assessmentSchemes: (semesterId?: number | null, options?: RequestInit) => {
+      const qs = semesterId != null ? `?semester_id=${semesterId}` : '';
+      return request<AssessmentSchemeBundle>(`/performance/assessment-schemes${qs}`, options);
+    },
+    saveAssessmentScheme: (payload: {
+      semester_id?: number | null;
+      subject_category?: string | null;
+      subject_id?: number | null;
+      calculation_method: string;
+      best_n_count?: number | null;
+      final_max_marks: number;
+      rounding_mode: string;
+      min_passing_marks?: number | null;
+      manual_final_only: boolean;
+      components: AssessmentScheme['components'];
+      archive_removed_with_marks?: boolean;
+      delete_removed_marks?: boolean;
+    }) =>
+      request<AssessmentScheme>('/performance/assessment-schemes', {
+        method: 'PUT',
+        body: JSON.stringify(payload),
+      }),
+    assessmentSchemeImpactCheck: (payload: {
+      semester_id?: number | null;
+      subject_category?: string | null;
+      subject_id?: number | null;
+      calculation_method: string;
+      best_n_count?: number | null;
+      final_max_marks: number;
+      rounding_mode: string;
+      min_passing_marks?: number | null;
+      manual_final_only: boolean;
+      components: AssessmentScheme['components'];
+    }) =>
+      request<{ impacts: AssessmentImpactItem[] }>('/performance/assessment-schemes/impact-check', {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      }),
+    deleteAssessmentScheme: (schemeId: number) =>
+      request<void>(`/performance/assessment-schemes/${schemeId}`, {
+        method: 'DELETE',
+      }),
+    saveAssessmentTemplate: (payload: {
+      template_name: string;
+      calculation_method: string;
+      best_n_count?: number | null;
+      final_max_marks: number;
+      rounding_mode: string;
+      min_passing_marks?: number | null;
+      manual_final_only: boolean;
+      components: AssessmentScheme['components'];
+    }) =>
+      request<AssessmentScheme>('/performance/assessment-schemes/templates', {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      }),
+    copySemesterAssessmentSchemes: (sourceSemesterId: number, targetSemesterId: number) =>
+      request<AssessmentSchemeBundle>('/performance/assessment-schemes/copy-semester', {
+        method: 'POST',
+        body: JSON.stringify({ source_semester_id: sourceSemesterId, target_semester_id: targetSemesterId }),
+      }),
     predictExam: (payload: {
       subject_id: number;
       target_overall_percentage?: number | null;
