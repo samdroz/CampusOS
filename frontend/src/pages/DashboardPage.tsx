@@ -14,6 +14,7 @@ import {
   Button,
   Card,
   Chip,
+  DatePicker,
   EmptyNotice,
   HeroCard,
   ListRow,
@@ -509,11 +510,11 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
                 className="w-full px-3 py-2 text-[13px] app-input"
               />
               <div className="flex items-center gap-2">
-                <input
-                  type="date"
+                <DatePicker
                   value={milestoneDate}
-                  onChange={(e) => setMilestoneDate(e.target.value)}
-                  className="flex-1 px-3 py-2 text-[13px] app-input"
+                  onChange={setMilestoneDate}
+                  ariaLabel="Milestone date"
+                  className="flex-1"
                 />
                 <Button type="submit" size="compact" disabled={savingMilestone}>
                   Save

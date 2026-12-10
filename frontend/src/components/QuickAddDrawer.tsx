@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { AttendanceStatus, Priority, Subject } from '../types';
-import { Button, Drawer } from './ui';
+import { Button, DatePicker, Drawer, TimePicker } from './ui';
 import { QuickAddKind } from './Header';
 
 interface QuickAddDrawerProps {
@@ -159,12 +159,11 @@ export const QuickAddDrawer: React.FC<QuickAddDrawerProps> = ({
             <label className="block text-[13px] font-semibold text-[var(--ink-2)] mb-1.5">
               Date
             </label>
-            <input
-              type="date"
-              required
+            <DatePicker
               value={date}
-              onChange={(e) => setDate(e.target.value)}
-              className="w-full px-3.5 text-[14px] app-input"
+              onChange={setDate}
+              ariaLabel="Date"
+              required
             />
           </div>
         )}
@@ -227,22 +226,20 @@ export const QuickAddDrawer: React.FC<QuickAddDrawerProps> = ({
                 <label className="block text-[13px] font-semibold text-[var(--ink-2)] mb-1.5">
                   Start
                 </label>
-                <input
-                  type="time"
+                <TimePicker
                   value={startTime}
-                  onChange={(e) => setStartTime(e.target.value)}
-                  className="w-full px-3.5 text-[14px] app-input"
+                  onChange={setStartTime}
+                  ariaLabel="Start time"
                 />
               </div>
               <div>
                 <label className="block text-[13px] font-semibold text-[var(--ink-2)] mb-1.5">
                   End
                 </label>
-                <input
-                  type="time"
+                <TimePicker
                   value={endTime}
-                  onChange={(e) => setEndTime(e.target.value)}
-                  className="w-full px-3.5 text-[14px] app-input"
+                  onChange={setEndTime}
+                  ariaLabel="End time"
                 />
               </div>
             </div>

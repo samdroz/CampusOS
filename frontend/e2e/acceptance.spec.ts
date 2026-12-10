@@ -87,16 +87,89 @@ test.describe.serial('CampusOS v1.2.0 — End-to-End Acceptance Suite', () => {
     await page.getByRole('button', { name: /Save subject/i }).click();
     await expect(page.getByText('Artificial Intelligence').first()).toBeVisible();
 
-    // Calendar tab: create calendar event
+    // Calendar tab: create event with DatePicker + TimePicker (character-by-character typing, no focus loss)
     await page.getByRole('tab', { name: 'Calendar' }).click();
     const now = new Date();
-    const ym = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+    const mm = String(now.getMonth() + 1).padStart(2, '0');
+    const yyyy = now.getFullYear();
     await page.getByRole('button', { name: /\+ Event/i }).first().click();
-    await page.getByPlaceholder(/e\.g\. Department Seminar/i).fill('Winter Study Break');
-    await page.locator('#cal-event-form input[type="date"]').first().fill(`${ym}-05`);
+
+    const titleInput = page.getByPlaceholder(/e\.g\. Department Seminar/i);
+    await titleInput.fill('Winter Study Break');
+
+    // Manual DD/MM/YYYY date entry
+    const startDateInput = page.getByRole('textbox', { name: 'Event start date' });
+    await startDateInput.fill(`05/${mm}/${yyyy}`);
+
+    // Uncheck All-day event to reveal Start & End TimePickers
+    await page.getByLabel('All-day event').uncheck();
+    const startHour = page.getByLabel('Event start time hour');
+    await startHour.click();
+    await startHour.fill('');
+    await startHour.pressSequentially('10');
+    // Assert focus NEVER jumped back to Event name after typing digits
+    await expect(startHour).toBeFocused();
+    await expect(startHour).toHaveValue('10');
+
+    const startMin = page.getByLabel('Event start time minute');
+    await startMin.click();
+    await startMin.fill('');
+    await startMin.pressSequentially('30');
+    await expect(startMin).toBeFocused();
+    await expect(startMin).toHaveValue('30');
+
+    const endHour = page.getByLabel('Event end time hour');
+    await endHour.click();
+    await endHour.fill('');
+    await endHour.pressSequentially('11');
+    await expect(endHour).toBeFocused();
+    await expect(endHour).toHaveValue('11');
+
+    const endMin = page.getByLabel('Event end time minute');
+    await endMin.click();
+    await endMin.fill('');
+    await endMin.pressSequentially('30');
+    await expect(endMin).toBeFocused();
+    await expect(endMin).toHaveValue('30');
+
     await page.getByRole('button', { name: /Save event/i }).click();
     await page.getByRole('button', { name: /^5$/ }).first().click();
     await expect(page.getByText('Winter Study Break').first()).toBeVisible();
+
+    // Right-click event -> custom CampusOS context menu (View, Edit, Duplicate, Delete)
+    await page.getByText('Winter Study Break').first().click({ button: 'right' });
+    await expect(page.getByRole('menuitem', { name: 'View event' })).toBeVisible();
+    await expect(page.getByRole('menuitem', { name: 'Edit event' })).toBeVisible();
+    await expect(page.getByRole('menuitem', { name: 'Duplicate event' })).toBeVisible();
+    await expect(page.getByRole('menuitem', { name: 'Delete event' })).toBeVisible();
+
+    // Duplicate event via context menu
+    await page.getByRole('menuitem', { name: 'Duplicate event' }).click();
+    await expect(page.getByText('Winter Study Break (Copy)').first()).toBeVisible();
+
+    // Delete duplicated event via context menu + ConfirmModal, then verify persistence across reload
+    await page.getByText('Winter Study Break (Copy)').first().click({ button: 'right' });
+    await page.getByRole('menuitem', { name: 'Delete event' }).click();
+    await page.getByRole('button', { name: 'Delete Event' }).click();
+    await expect(page.getByText('Winter Study Break (Copy)')).toHaveCount(0);
+
+    // Left-click original event -> Details drawer -> Edit -> Save
+    await page.getByText('Winter Study Break').first().click();
+    await page.getByRole('button', { name: 'Edit', exact: true }).click();
+    await page.getByPlaceholder(/e\.g\. Department Seminar/i).fill('Winter Study Break Edited');
+    await page.getByRole('button', { name: /Save changes/i }).click();
+    await expect(page.getByText('Winter Study Break Edited').first()).toBeVisible();
+
+    // Delete edited event via Details drawer and confirm deletion persists after reload
+    await page.getByText('Winter Study Break Edited').first().click();
+    await page.getByRole('button', { name: 'Delete', exact: true }).click();
+    await page.getByRole('button', { name: 'Delete Event' }).click();
+    await expect(page.getByText('Winter Study Break Edited')).toHaveCount(0);
+    await page.reload();
+    await page.getByRole('complementary').getByRole('button', { name: /Classes/i }).click();
+    await page.getByRole('tab', { name: 'Calendar' }).click();
+    await page.getByRole('button', { name: /^5$/ }).first().click();
+    await expect(page.getByText('Winter Study Break Edited')).toHaveCount(0);
   });
 
   test('4. Progress (Attendance buffer & 76.5% wording, Marks inline, Trends)', async ({ page }) => {

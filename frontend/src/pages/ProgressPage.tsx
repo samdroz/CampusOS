@@ -18,6 +18,7 @@ import {
   Button,
   Card,
   Chip,
+  DatePicker,
   Drawer,
   EmptyNotice,
   HeroCard,
@@ -745,12 +746,11 @@ export const ProgressPage: React.FC<ProgressPageProps> = ({
               <label className="block text-[13px] font-semibold text-[var(--ink-2)] mb-1.5">
                 Date
               </label>
-              <input
-                type="date"
-                required
+              <DatePicker
                 value={attForm.date}
-                onChange={(e) => setAttForm({ ...attForm, date: e.target.value })}
-                className="w-full px-3.5 text-[14px] app-input"
+                onChange={(iso) => setAttForm({ ...attForm, date: iso })}
+                ariaLabel="Attendance date"
+                required
               />
             </div>
             <div>

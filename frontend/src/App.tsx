@@ -676,6 +676,27 @@ const MainApp: React.FC = () => {
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [isCommandPaletteOpen, showOnboarding, quickDrawerKind, handleQuickAction]);
 
+  // Suppress default Microsoft Edge WebView2 browser context menu on non-editable surfaces
+  // while preserving Cut/Copy/Paste/Select All inside editable inputs and textareas.
+  useEffect(() => {
+    const onContextMenu = (e: MouseEvent) => {
+      if (e.defaultPrevented) return;
+      const target = e.target as HTMLElement | null;
+      if (!target) {
+        e.preventDefault();
+        return;
+      }
+      const editable = target.closest(
+        'input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="button"]):not([type="submit"]), textarea, [contenteditable="true"]'
+      );
+      if (!editable) {
+        e.preventDefault();
+      }
+    };
+    document.addEventListener('contextmenu', onContextMenu);
+    return () => document.removeEventListener('contextmenu', onContextMenu);
+  }, []);
+
   // Reset Demo Data
   const handleResetDemoData = async () => {
     try {

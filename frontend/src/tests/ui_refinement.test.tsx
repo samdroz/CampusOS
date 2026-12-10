@@ -16,6 +16,7 @@ import {
 } from '../utils/migrationNotice';
 import { Sidebar } from '../components/Sidebar';
 import { ProfileAvatar } from '../components/ProfileAvatar';
+import { Drawer, DatePicker, TimePicker, partsTo24Hour, parseDisplayToIso } from '../components/ui';
 import { DashboardPage } from '../pages/DashboardPage';
 import { SettingsPage } from '../pages/SettingsPage';
 import { ToastProvider } from '../components/Toast';
@@ -227,6 +228,61 @@ describe('Sidebar Settings Highlighting & ProfileAvatar', () => {
     expect(img.getAttribute('src')).toBe('/avatars/astronaut.png');
     fireEvent.error(img);
     expect(screen.getByText('SD')).toBeTruthy();
+  });
+});
+
+describe('Drawer Focus Stability, DatePicker & TimePicker', () => {
+  it('keeps focus inside TimePicker hour input while typing digits even when parent re-renders with inline onClose', () => {
+    const Wrapper: React.FC = () => {
+      const [title, setTitle] = React.useState('');
+      const [time, setTime] = React.useState('09:00');
+      const [open, setOpen] = React.useState(true);
+      return (
+        <Drawer isOpen={open} onClose={() => setOpen(false)} title="Event">
+          <input
+            aria-label="Event name"
+            value={title}
+            onChange={(e) => setTitle(e.target.value)}
+          />
+          <TimePicker value={time} onChange={setTime} ariaLabel="Start time" />
+        </Drawer>
+      );
+    };
+
+    render(<Wrapper />);
+    const hourInput = screen.getByLabelText('Start time hour') as HTMLInputElement;
+    hourInput.focus();
+    expect(document.activeElement).toBe(hourInput);
+
+    fireEvent.change(hourInput, { target: { value: '1' } });
+    expect(document.activeElement).toBe(hourInput);
+
+    fireEvent.change(hourInput, { target: { value: '11' } });
+    expect(document.activeElement).toBe(hourInput);
+    expect(hourInput.value).toBe('11');
+  });
+
+  it('validates leap years, invalid dates, and AM/PM conversions accurately', () => {
+    expect(parseDisplayToIso('29/02/2024')).toEqual({ valid: true, iso: '2024-02-29' });
+    expect(parseDisplayToIso('29/02/2025').valid).toBe(false);
+    expect(parseDisplayToIso('31/04/2026').valid).toBe(false);
+
+    expect(partsTo24Hour('12', '30', 'AM', false)).toEqual({ valid: true, hhmm: '00:30' });
+    expect(partsTo24Hour('12', '30', 'PM', false)).toEqual({ valid: true, hhmm: '12:30' });
+    expect(partsTo24Hour('02', '45', 'PM', false)).toEqual({ valid: true, hhmm: '14:45' });
+    expect(partsTo24Hour('13', '00', 'AM', false).valid).toBe(false);
+    expect(partsTo24Hour('10', '75', 'AM', false).valid).toBe(false);
+  });
+
+  it('renders DatePicker manual entry and updates ISO date on valid DD/MM/YYYY', () => {
+    const onChange = vi.fn();
+    render(<DatePicker value="2026-12-10" onChange={onChange} ariaLabel="Due date" />);
+    const input = screen.getByLabelText('Due date') as HTMLInputElement;
+    expect(input.value).toBe('10/12/2026');
+    fireEvent.focus(input);
+    fireEvent.change(input, { target: { value: '29/02/2024' } });
+    fireEvent.blur(input);
+    expect(onChange).toHaveBeenCalledWith('2024-02-29');
   });
 });
 

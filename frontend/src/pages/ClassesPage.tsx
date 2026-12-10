@@ -1,8 +1,9 @@
 import React, { useMemo, useState, useEffect, useCallback } from 'react';
-import { ArrowLeft, ChevronLeft, ChevronRight, Clock, Plus, Trash2 } from 'lucide-react';
+import { ArrowLeft, ChevronLeft, ChevronRight, Clock, Copy, Eye, MapPin, Pencil, Plus, Trash2 } from 'lucide-react';
 import {
   Assignment,
   AttendanceRecord,
+  CalendarEventType,
   ClassSession,
   Exam,
   Note,
@@ -12,12 +13,14 @@ import {
   Subject,
   SubjectInternalBreakdown,
   UnifiedCalendarFeed,
+  UnifiedCalendarItem,
 } from '../types';
 import { api } from '../api/client';
 import {
   Button,
   Card,
   Chip,
+  DatePicker,
   Drawer,
   EmptyNotice,
   HeroCard,
@@ -26,6 +29,7 @@ import {
   NoticeCard,
   PeriodSlot,
   SegmentedTabs,
+  TimePicker,
 } from '../components/ui';
 import { ConfirmModal } from '../components/ConfirmModal';
 
@@ -160,13 +164,121 @@ export const ClassesPage: React.FC<ClassesPageProps> = ({
   const [selectedDayIso, setSelectedDayIso] = useState<string>(todayIso);
   const [calendarFeed, setCalendarFeed] = useState<UnifiedCalendarFeed | null>(null);
   const [eventDrawerOpen, setEventDrawerOpen] = useState(false);
+  const [editingEventId, setEditingEventId] = useState<number | null>(null);
+  const [detailEventItem, setDetailEventItem] = useState<UnifiedCalendarItem | null>(null);
+  const [deleteEventTarget, setDeleteEventTarget] = useState<UnifiedCalendarItem | null>(null);
+  const [contextMenu, setContextMenu] = useState<{
+    item: UnifiedCalendarItem;
+    x: number;
+    y: number;
+  } | null>(null);
+  const [eventError, setEventError] = useState<string | null>(null);
   const [eventForm, setEventForm] = useState({
     title: '',
     event_date: todayIso,
-    event_type: 'personal' as 'personal' | 'holiday' | 'milestone',
-    start_time: '',
+    end_date: '',
+    event_type: 'personal' as CalendarEventType,
+    is_all_day: true,
+    start_time: '09:00',
+    end_time: '10:00',
     location: '',
+    description: '',
+    color: '#2F3A8F',
   });
+
+  useEffect(() => {
+    if (!contextMenu) return;
+    const close = () => setContextMenu(null);
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.stopPropagation();
+        setContextMenu(null);
+      }
+    };
+    document.addEventListener('click', close);
+    document.addEventListener('keydown', onKey, true);
+    return () => {
+      document.removeEventListener('click', close);
+      document.removeEventListener('keydown', onKey, true);
+    };
+  }, [contextMenu]);
+
+  const openCreateEvent = (dateIso: string) => {
+    setEditingEventId(null);
+    setEventError(null);
+    setEventForm({
+      title: '',
+      event_date: dateIso,
+      end_date: '',
+      event_type: 'personal',
+      is_all_day: true,
+      start_time: '09:00',
+      end_time: '10:00',
+      location: '',
+      description: '',
+      color: '#2F3A8F',
+    });
+    setEventDrawerOpen(true);
+  };
+
+  const openEditEvent = (item: UnifiedCalendarItem) => {
+    if (!item.is_editable || !item.source_id) return;
+    setEditingEventId(item.source_id);
+    setEventError(null);
+    setEventForm({
+      title: item.title,
+      event_date: item.start_date || item.date,
+      end_date: item.end_date && item.end_date !== (item.start_date || item.date) ? item.end_date : '',
+      event_type: (item.category as any) || 'personal',
+      is_all_day: item.is_all_day,
+      start_time: item.start_time || '09:00',
+      end_time: item.end_time || '10:00',
+      location: item.location || '',
+      description: item.description || '',
+      color: item.color || '#2F3A8F',
+    });
+    setDetailEventItem(null);
+    setEventDrawerOpen(true);
+  };
+
+  const handleDuplicateEvent = async (item: UnifiedCalendarItem) => {
+    if (!viewedSemester?.id || !item.is_editable) return;
+    try {
+      await api.calendar.createEvent({
+        semester_id: viewedSemester.id,
+        title: `${item.title} (Copy)`,
+        event_type: (item.category as any) || 'personal',
+        event_date: item.start_date || item.date,
+        end_date: item.end_date || null,
+        is_all_day: item.is_all_day,
+        start_time: item.is_all_day ? null : item.start_time || null,
+        end_time: item.is_all_day ? null : item.end_time || null,
+        location: item.location || null,
+        description: item.description || null,
+        color: item.color || '#2F3A8F',
+      });
+      await loadCalendar();
+      await onRefreshData();
+      onNotify('success', 'Event duplicated', `"${item.title} (Copy)" created.`);
+    } catch (err: any) {
+      onNotify('error', 'Failed to duplicate event', err?.message);
+    }
+  };
+
+  const handleDeleteEventConfirm = async () => {
+    if (!deleteEventTarget?.source_id) return;
+    try {
+      await api.calendar.deleteEvent(deleteEventTarget.source_id);
+      const deletedTitle = deleteEventTarget.title;
+      setDeleteEventTarget(null);
+      setDetailEventItem(null);
+      await loadCalendar();
+      await onRefreshData();
+      onNotify('success', 'Event deleted', `"${deletedTitle}" removed from calendar.`);
+    } catch (err: any) {
+      onNotify('error', 'Failed to delete event', err?.message);
+    }
+  };
 
   const loadCalendar = useCallback(async () => {
     if (!viewedSemester?.id || activeTab !== 'calendar') return;
@@ -888,16 +1000,7 @@ export const ClassesPage: React.FC<ClassesPageProps> = ({
               !isReadOnly ? (
                 <button
                   type="button"
-                  onClick={() => {
-                    setEventForm({
-                      title: '',
-                      event_date: selectedDayIso,
-                      event_type: 'personal',
-                      start_time: '',
-                      location: '',
-                    });
-                    setEventDrawerOpen(true);
-                  }}
+                  onClick={() => openCreateEvent(selectedDayIso)}
                   className="text-[13px] font-semibold text-[var(--primary)] hover:underline"
                 >
                   + Event
@@ -910,18 +1013,36 @@ export const ClassesPage: React.FC<ClassesPageProps> = ({
             ) : (
               <div className="space-y-2">
                 {selectedDayItems.map((ev) => (
-                  <ListRow
+                  <div
                     key={ev.uid}
-                    title={ev.title}
-                    rightText={ev.start_time || ev.category}
-                    rightVariant={
-                      ev.category === 'exam'
-                        ? 'risk'
-                        : ev.category === 'assignment'
-                        ? 'saffron'
-                        : 'primary'
-                    }
-                  />
+                    onContextMenu={(e) => {
+                      e.preventDefault();
+                      e.stopPropagation();
+                      setContextMenu({
+                        item: ev,
+                        x: Math.min(e.clientX, window.innerWidth - 220),
+                        y: Math.min(e.clientY, window.innerHeight - 210),
+                      });
+                    }}
+                  >
+                    <ListRow
+                      title={ev.title}
+                      subjectLabel={
+                        ev.source === 'custom_event'
+                          ? ev.location || ev.category.replace(/_/g, ' ')
+                          : `${ev.source.replace(/_/g, ' ')} · linked record`
+                      }
+                      onClick={() => setDetailEventItem(ev)}
+                      rightText={ev.is_all_day ? 'All day' : ev.start_time || ev.category}
+                      rightVariant={
+                        ev.category === 'exam'
+                          ? 'risk'
+                          : ev.category === 'assignment'
+                          ? 'saffron'
+                          : 'primary'
+                      }
+                    />
+                  </div>
                 ))}
               </div>
             )}
@@ -1074,24 +1195,22 @@ export const ClassesPage: React.FC<ClassesPageProps> = ({
               <label className="block text-[13px] font-semibold text-[var(--ink-2)] mb-1.5">
                 Start time
               </label>
-              <input
-                type="time"
-                required
+              <TimePicker
                 value={slotForm.start_time}
-                onChange={(e) => setSlotForm({ ...slotForm, start_time: e.target.value })}
-                className="w-full px-3.5 text-[14px] app-input"
+                onChange={(hhmm) => setSlotForm({ ...slotForm, start_time: hhmm })}
+                ariaLabel="Class start time"
+                required
               />
             </div>
             <div>
               <label className="block text-[13px] font-semibold text-[var(--ink-2)] mb-1.5">
                 End time
               </label>
-              <input
-                type="time"
-                required
+              <TimePicker
                 value={slotForm.end_time}
-                onChange={(e) => setSlotForm({ ...slotForm, end_time: e.target.value })}
-                className="w-full px-3.5 text-[14px] app-input"
+                onChange={(hhmm) => setSlotForm({ ...slotForm, end_time: hhmm })}
+                ariaLabel="Class end time"
+                required
               />
             </div>
           </div>
@@ -1187,25 +1306,23 @@ export const ClassesPage: React.FC<ClassesPageProps> = ({
                 </select>
               </div>
               <div className="grid grid-cols-2 gap-2">
-                <input
-                  type="time"
+                <TimePicker
                   value={item.start_time}
-                  onChange={(e) => {
+                  onChange={(hhmm) => {
                     const next = [...timingsDraft];
-                    next[idx] = { ...item, start_time: e.target.value };
+                    next[idx] = { ...item, start_time: hhmm };
                     setTimingsDraft(next);
                   }}
-                  className="px-3 py-1.5 text-[13px] app-input"
+                  ariaLabel={`${item.label} start time`}
                 />
-                <input
-                  type="time"
+                <TimePicker
                   value={item.end_time}
-                  onChange={(e) => {
+                  onChange={(hhmm) => {
                     const next = [...timingsDraft];
-                    next[idx] = { ...item, end_time: e.target.value };
+                    next[idx] = { ...item, end_time: hhmm };
                     setTimingsDraft(next);
                   }}
-                  className="px-3 py-1.5 text-[13px] app-input"
+                  ariaLabel={`${item.label} end time`}
                 />
               </div>
             </div>
@@ -1333,18 +1450,183 @@ export const ClassesPage: React.FC<ClassesPageProps> = ({
         </form>
       </Drawer>
 
-      {/* Calendar Event Drawer */}
+      {/* Custom CampusOS Calendar Event Context Menu */}
+      {contextMenu && (
+        <div
+          role="menu"
+          aria-label={`Actions for ${contextMenu.item.title}`}
+          style={{
+            top: `${contextMenu.y}px`,
+            left: `${contextMenu.x}px`,
+            boxShadow: 'var(--shadow-pop)',
+          }}
+          onClick={(e) => e.stopPropagation()}
+          className="fixed z-50 w-52 rounded-[16px] bg-[var(--surface)] border border-[var(--border)] p-1.5 animate-fadeIn"
+        >
+          <button
+            type="button"
+            role="menuitem"
+            onClick={() => {
+              setDetailEventItem(contextMenu.item);
+              setContextMenu(null);
+            }}
+            className="w-full min-h-[38px] px-3 py-1.5 rounded-[10px] text-left text-[13px] font-medium text-[var(--ink)] hover:bg-[var(--surface-hover)] flex items-center gap-2.5"
+          >
+            <Eye className="w-4 h-4 text-[var(--muted)]" />
+            <span>View event</span>
+          </button>
+
+          {contextMenu.item.is_editable && !isReadOnly && (
+            <>
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => {
+                  const target = contextMenu.item;
+                  setContextMenu(null);
+                  openEditEvent(target);
+                }}
+                className="w-full min-h-[38px] px-3 py-1.5 rounded-[10px] text-left text-[13px] font-medium text-[var(--ink)] hover:bg-[var(--surface-hover)] flex items-center gap-2.5"
+              >
+                <Pencil className="w-4 h-4 text-[var(--muted)]" />
+                <span>Edit event</span>
+              </button>
+
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => {
+                  const target = contextMenu.item;
+                  setContextMenu(null);
+                  handleDuplicateEvent(target);
+                }}
+                className="w-full min-h-[38px] px-3 py-1.5 rounded-[10px] text-left text-[13px] font-medium text-[var(--ink)] hover:bg-[var(--surface-hover)] flex items-center gap-2.5"
+              >
+                <Copy className="w-4 h-4 text-[var(--muted)]" />
+                <span>Duplicate event</span>
+              </button>
+
+              <div className="my-1 border-t border-[var(--border)]" />
+
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => {
+                  const target = contextMenu.item;
+                  setContextMenu(null);
+                  setDeleteEventTarget(target);
+                }}
+                className="w-full min-h-[38px] px-3 py-1.5 rounded-[10px] text-left text-[13px] font-medium text-[var(--risk)] hover:bg-[var(--risk-bg)] flex items-center gap-2.5"
+              >
+                <Trash2 className="w-4 h-4" />
+                <span>Delete event</span>
+              </button>
+            </>
+          )}
+        </div>
+      )}
+
+      {/* Calendar Event Details Drawer */}
+      <Drawer
+        isOpen={detailEventItem !== null}
+        onClose={() => setDetailEventItem(null)}
+        title={detailEventItem?.title || 'Event details'}
+        subtitle={
+          detailEventItem?.source === 'custom_event'
+            ? detailEventItem.category.replace(/_/g, ' ')
+            : `Linked ${detailEventItem?.source.replace(/_/g, ' ') || 'record'}`
+        }
+        footer={
+          detailEventItem?.is_editable && !isReadOnly ? (
+            <div className="flex items-center justify-between w-full gap-2">
+              <Button
+                variant="danger"
+                size="compact"
+                onClick={() => setDeleteEventTarget(detailEventItem)}
+              >
+                <Trash2 className="w-3.5 h-3.5" />
+                <span>Delete</span>
+              </Button>
+              <div className="flex items-center gap-2">
+                <Button
+                  variant="secondary"
+                  size="compact"
+                  onClick={() => handleDuplicateEvent(detailEventItem)}
+                >
+                  <Copy className="w-3.5 h-3.5" />
+                  <span>Duplicate</span>
+                </Button>
+                <Button size="compact" onClick={() => openEditEvent(detailEventItem)}>
+                  <Pencil className="w-3.5 h-3.5" />
+                  <span>Edit</span>
+                </Button>
+              </div>
+            </div>
+          ) : (
+            <Button variant="secondary" size="compact" onClick={() => setDetailEventItem(null)}>
+              Close
+            </Button>
+          )
+        }
+      >
+        {detailEventItem && (
+          <div className="space-y-4 text-[14px]">
+            <div className="p-4 rounded-[16px] bg-[var(--surface-soft)] border border-[var(--border)] space-y-2.5">
+              <div className="flex items-center gap-2 text-[var(--ink)] font-medium">
+                <Clock className="w-4 h-4 text-[var(--muted)] shrink-0" />
+                <span>
+                  {detailEventItem.start_date || detailEventItem.date}
+                  {detailEventItem.end_date &&
+                  detailEventItem.end_date !== (detailEventItem.start_date || detailEventItem.date)
+                    ? ` → ${detailEventItem.end_date}`
+                    : ''}
+                  {detailEventItem.is_all_day
+                    ? ' · All day'
+                    : detailEventItem.start_time
+                    ? ` · ${detailEventItem.start_time}${
+                        detailEventItem.end_time ? ` – ${detailEventItem.end_time}` : ''
+                      }`
+                    : ''}
+                </span>
+              </div>
+              {detailEventItem.location && (
+                <div className="flex items-center gap-2 text-[var(--ink-2)]">
+                  <MapPin className="w-4 h-4 text-[var(--muted)] shrink-0" />
+                  <span>{detailEventItem.location}</span>
+                </div>
+              )}
+              {detailEventItem.description && (
+                <p className="text-[13px] text-[var(--ink-2)] pt-1 leading-relaxed">
+                  {detailEventItem.description}
+                </p>
+              )}
+            </div>
+
+            {!detailEventItem.is_editable && (
+              <div className="p-3.5 rounded-[14px] bg-[var(--surface-soft)] border border-[var(--border)] text-[13px] text-[var(--muted)]">
+                This entry is generated automatically from your{' '}
+                <strong className="text-[var(--ink)]">
+                  {detailEventItem.source.replace(/_/g, ' ')}
+                </strong>{' '}
+                records. Edit or remove it in its source section so academic records stay intact.
+              </div>
+            )}
+          </div>
+        )}
+      </Drawer>
+
+      {/* Calendar Event Create / Edit Drawer */}
       <Drawer
         isOpen={eventDrawerOpen}
         onClose={() => setEventDrawerOpen(false)}
-        title="Add calendar event"
+        title={editingEventId ? 'Edit calendar event' : 'Add calendar event'}
         footer={
           <>
             <Button variant="secondary" size="compact" onClick={() => setEventDrawerOpen(false)}>
               Cancel
             </Button>
             <Button type="submit" form="cal-event-form" size="compact">
-              Save event
+              {editingEventId ? 'Save changes' : 'Save event'}
             </Button>
           </>
         }
@@ -1354,28 +1636,78 @@ export const ClassesPage: React.FC<ClassesPageProps> = ({
           onSubmit={async (e) => {
             e.preventDefault();
             if (!viewedSemester?.id || !eventForm.title.trim()) return;
+            setEventError(null);
+
+            const startDate = eventForm.event_date;
+            const endDate = eventForm.end_date || startDate;
+            if (!startDate) {
+              setEventError('Please enter a valid start date.');
+              return;
+            }
+            if (endDate < startDate) {
+              setEventError('End date cannot be earlier than start date.');
+              return;
+            }
+            if (!eventForm.is_all_day) {
+              if (!eventForm.start_time) {
+                setEventError('Please enter a valid start time or enable All-day event.');
+                return;
+              }
+              if (
+                endDate === startDate &&
+                eventForm.end_time &&
+                eventForm.end_time < eventForm.start_time
+              ) {
+                setEventError('End time cannot be earlier than start time.');
+                return;
+              }
+            }
+
+            const payload = {
+              title: eventForm.title.trim(),
+              event_type: eventForm.event_type,
+              event_date: startDate,
+              end_date: eventForm.end_date ? eventForm.end_date : null,
+              is_all_day: eventForm.is_all_day,
+              start_time: eventForm.is_all_day ? null : eventForm.start_time || null,
+              end_time: eventForm.is_all_day ? null : eventForm.end_time || null,
+              location: eventForm.location.trim() || null,
+              description: eventForm.description.trim() || null,
+              color: eventForm.color,
+            };
+
             try {
-              await api.calendar.createEvent({
-                semester_id: viewedSemester.id,
-                title: eventForm.title.trim(),
-                event_type: eventForm.event_type,
-                event_date: eventForm.event_date,
-                start_time: eventForm.start_time || null,
-                is_all_day: !eventForm.start_time,
-                location: eventForm.location || null,
-              });
+              if (editingEventId) {
+                await api.calendar.updateEvent(editingEventId, payload);
+                onNotify('success', 'Event updated', `"${payload.title}" saved.`);
+              } else {
+                await api.calendar.createEvent({
+                  semester_id: viewedSemester.id,
+                  ...payload,
+                });
+                onNotify('success', 'Event created', `"${payload.title}" added to calendar.`);
+              }
               setEventDrawerOpen(false);
               await loadCalendar();
               await onRefreshData();
             } catch (err: any) {
-              onNotify('error', 'Failed to create event', err?.message);
+              setEventError(err?.message || 'Failed to save event.');
             }
           }}
           className="space-y-4"
         >
+          {eventError && (
+            <div
+              role="alert"
+              className="p-3 rounded-[14px] bg-[var(--risk-bg)] text-[var(--risk)] text-[13px] font-medium"
+            >
+              {eventError}
+            </div>
+          )}
+
           <div>
             <label className="block text-[13px] font-semibold text-[var(--ink-2)] mb-1.5">
-              Title
+              Event name
             </label>
             <input
               type="text"
@@ -1386,19 +1718,67 @@ export const ClassesPage: React.FC<ClassesPageProps> = ({
               className="w-full px-3.5 text-[14px] app-input"
             />
           </div>
+
           <div className="grid grid-cols-2 gap-3">
             <div>
               <label className="block text-[13px] font-semibold text-[var(--ink-2)] mb-1.5">
-                Date
+                Start date
               </label>
-              <input
-                type="date"
-                required
+              <DatePicker
                 value={eventForm.event_date}
-                onChange={(e) => setEventForm({ ...eventForm, event_date: e.target.value })}
-                className="w-full px-3.5 text-[14px] app-input"
+                onChange={(iso) => setEventForm({ ...eventForm, event_date: iso })}
+                ariaLabel="Event start date"
+                required
               />
             </div>
+            <div>
+              <label className="block text-[13px] font-semibold text-[var(--ink-2)] mb-1.5">
+                End date (optional)
+              </label>
+              <DatePicker
+                value={eventForm.end_date}
+                onChange={(iso) => setEventForm({ ...eventForm, end_date: iso })}
+                ariaLabel="Event end date"
+              />
+            </div>
+          </div>
+
+          <label className="flex items-center justify-between p-3 rounded-[14px] bg-[var(--surface-soft)] border border-[var(--border)] cursor-pointer">
+            <span className="text-[13px] font-semibold text-[var(--ink)]">All-day event</span>
+            <input
+              type="checkbox"
+              checked={eventForm.is_all_day}
+              onChange={(e) => setEventForm({ ...eventForm, is_all_day: e.target.checked })}
+              className="w-4 h-4 accent-[var(--primary)]"
+            />
+          </label>
+
+          {!eventForm.is_all_day && (
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label className="block text-[13px] font-semibold text-[var(--ink-2)] mb-1.5">
+                  Start time
+                </label>
+                <TimePicker
+                  value={eventForm.start_time}
+                  onChange={(hhmm) => setEventForm({ ...eventForm, start_time: hhmm })}
+                  ariaLabel="Event start time"
+                />
+              </div>
+              <div>
+                <label className="block text-[13px] font-semibold text-[var(--ink-2)] mb-1.5">
+                  End time
+                </label>
+                <TimePicker
+                  value={eventForm.end_time}
+                  onChange={(hhmm) => setEventForm({ ...eventForm, end_time: hhmm })}
+                  ariaLabel="Event end time"
+                />
+              </div>
+            </div>
+          )}
+
+          <div className="grid grid-cols-2 gap-3">
             <div>
               <label className="block text-[13px] font-semibold text-[var(--ink-2)] mb-1.5">
                 Category
@@ -1408,28 +1788,17 @@ export const ClassesPage: React.FC<ClassesPageProps> = ({
                 onChange={(e) =>
                   setEventForm({
                     ...eventForm,
-                    event_type: e.target.value as 'personal' | 'holiday' | 'milestone',
+                    event_type: e.target.value as CalendarEventType,
                   })
                 }
                 className="w-full px-3.5 text-[14px] app-input"
               >
                 <option value="personal">Personal</option>
                 <option value="holiday">Holiday</option>
-                <option value="milestone">Milestone</option>
+                <option value="milestone">Academic Milestone</option>
+                <option value="exam">Exam Prep</option>
+                <option value="cancelled_session">Cancelled Session</option>
               </select>
-            </div>
-          </div>
-          <div className="grid grid-cols-2 gap-3">
-            <div>
-              <label className="block text-[13px] font-semibold text-[var(--ink-2)] mb-1.5">
-                Start time (optional)
-              </label>
-              <input
-                type="time"
-                value={eventForm.start_time}
-                onChange={(e) => setEventForm({ ...eventForm, start_time: e.target.value })}
-                className="w-full px-3.5 text-[14px] app-input"
-              />
             </div>
             <div>
               <label className="block text-[13px] font-semibold text-[var(--ink-2)] mb-1.5">
@@ -1439,12 +1808,54 @@ export const ClassesPage: React.FC<ClassesPageProps> = ({
                 type="text"
                 value={eventForm.location}
                 onChange={(e) => setEventForm({ ...eventForm, location: e.target.value })}
+                placeholder="e.g. Auditorium"
                 className="w-full px-3.5 text-[14px] app-input"
               />
             </div>
           </div>
+
+          <div>
+            <label className="block text-[13px] font-semibold text-[var(--ink-2)] mb-1.5">
+              Description (optional)
+            </label>
+            <textarea
+              rows={2}
+              value={eventForm.description}
+              onChange={(e) => setEventForm({ ...eventForm, description: e.target.value })}
+              placeholder="Notes or agenda..."
+              className="w-full p-3 text-[14px] app-input resize-none"
+            />
+          </div>
+
+          <div>
+            <span className="block text-[13px] font-semibold text-[var(--ink-2)] mb-1.5">Color</span>
+            <div className="flex items-center gap-2">
+              {SUBJECT_COLORS.map((clr) => (
+                <button
+                  key={clr}
+                  type="button"
+                  aria-label={`Select color ${clr}`}
+                  onClick={() => setEventForm({ ...eventForm, color: clr })}
+                  style={{ backgroundColor: clr }}
+                  className={`w-7 h-7 rounded-full transition-transform ${
+                    eventForm.color === clr ? 'ring-2 ring-offset-2 ring-[var(--primary)] scale-110' : ''
+                  }`}
+                />
+              ))}
+            </div>
+          </div>
         </form>
       </Drawer>
+
+      <ConfirmModal
+        isOpen={deleteEventTarget !== null}
+        title="Delete Calendar Event"
+        message={`Delete "${deleteEventTarget?.title}"? Linked assignments, exams, and timetable sessions are not affected.`}
+        confirmText="Delete Event"
+        isDanger
+        onCancel={() => setDeleteEventTarget(null)}
+        onConfirm={handleDeleteEventConfirm}
+      />
     </div>
   );
 };

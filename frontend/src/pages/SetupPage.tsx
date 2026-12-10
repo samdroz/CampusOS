@@ -13,10 +13,12 @@ import {
   Button,
   Card,
   Chip,
+  DatePicker,
   Drawer,
   EmptyNotice,
   HeroCard,
   SegmentedTabs,
+  TimePicker,
 } from '../components/ui';
 import { ConfirmModal } from '../components/ConfirmModal';
 import { AcademicRulesPage } from './AcademicRulesPage';
@@ -434,27 +436,23 @@ export const SetupPage: React.FC<SetupPageProps> = ({
                     }
                     className="px-3 text-[13px] app-input"
                   />
-                  <input
-                    type="time"
+                  <TimePicker
                     value={row.start_time}
-                    aria-label="Start time"
-                    onChange={(e) =>
+                    onChange={(hhmm) =>
                       setTimingsDraft((prev) =>
-                        prev.map((x, i) => (i === idx ? { ...x, start_time: e.target.value } : x))
+                        prev.map((x, i) => (i === idx ? { ...x, start_time: hhmm } : x))
                       )
                     }
-                    className="px-2 text-[13px] app-input"
+                    ariaLabel="Start time"
                   />
-                  <input
-                    type="time"
+                  <TimePicker
                     value={row.end_time}
-                    aria-label="End time"
-                    onChange={(e) =>
+                    onChange={(hhmm) =>
                       setTimingsDraft((prev) =>
-                        prev.map((x, i) => (i === idx ? { ...x, end_time: e.target.value } : x))
+                        prev.map((x, i) => (i === idx ? { ...x, end_time: hhmm } : x))
                       )
                     }
-                    className="px-2 text-[13px] app-input"
+                    ariaLabel="End time"
                   />
                   <select
                     value={row.kind}
@@ -540,11 +538,10 @@ export const SetupPage: React.FC<SetupPageProps> = ({
                     placeholder="e.g. Internal 1, Model Exam"
                     className="flex-1 min-w-[160px] px-3.5 text-[13px] app-input"
                   />
-                  <input
-                    type="date"
+                  <DatePicker
                     value={newMilestoneDate}
-                    onChange={(e) => setNewMilestoneDate(e.target.value)}
-                    className="px-3 text-[13px] app-input"
+                    onChange={setNewMilestoneDate}
+                    ariaLabel="Milestone target date"
                   />
                   <Button type="submit" size="compact" disabled={savingMilestone}>
                     <Flag className="w-3.5 h-3.5" />
@@ -684,22 +681,20 @@ export const SetupPage: React.FC<SetupPageProps> = ({
               <label className="block text-[13px] font-semibold text-[var(--ink-2)] mb-1.5">
                 Start date
               </label>
-              <input
-                type="date"
+              <DatePicker
                 value={semForm.start_date}
-                onChange={(e) => setSemForm({ ...semForm, start_date: e.target.value })}
-                className="w-full px-3.5 text-[14px] app-input"
+                onChange={(iso) => setSemForm({ ...semForm, start_date: iso })}
+                ariaLabel="Semester start date"
               />
             </div>
             <div>
               <label className="block text-[13px] font-semibold text-[var(--ink-2)] mb-1.5">
                 End date
               </label>
-              <input
-                type="date"
+              <DatePicker
                 value={semForm.end_date}
-                onChange={(e) => setSemForm({ ...semForm, end_date: e.target.value })}
-                className="w-full px-3.5 text-[14px] app-input"
+                onChange={(iso) => setSemForm({ ...semForm, end_date: iso })}
+                ariaLabel="Semester end date"
               />
             </div>
           </div>

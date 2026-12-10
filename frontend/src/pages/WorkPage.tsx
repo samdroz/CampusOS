@@ -5,6 +5,7 @@ import {
   Button,
   Card,
   Chip,
+  DatePicker,
   Drawer,
   EmptyNotice,
   HeroCard,
@@ -14,6 +15,7 @@ import {
   NoticeCard,
   SegmentedTabs,
   Stat,
+  TimePicker,
 } from '../components/ui';
 import { ConfirmModal } from '../components/ConfirmModal';
 
@@ -913,12 +915,11 @@ export const WorkPage: React.FC<WorkPageProps> = ({
               <label className="block text-[13px] font-semibold text-[var(--ink-2)] mb-1.5">
                 Due date
               </label>
-              <input
-                type="date"
-                required
+              <DatePicker
                 value={assignForm.due_date}
-                onChange={(e) => setAssignForm({ ...assignForm, due_date: e.target.value })}
-                className="w-full px-3.5 text-[14px] app-input"
+                onChange={(iso) => setAssignForm({ ...assignForm, due_date: iso })}
+                ariaLabel="Due date"
+                required
               />
             </div>
             <div>
@@ -1018,24 +1019,22 @@ export const WorkPage: React.FC<WorkPageProps> = ({
               <label className="block text-[13px] font-semibold text-[var(--ink-2)] mb-1.5">
                 Date
               </label>
-              <input
-                type="date"
-                required
+              <DatePicker
                 value={examForm.exam_date}
-                onChange={(e) => setExamForm({ ...examForm, exam_date: e.target.value })}
-                className="w-full px-3.5 text-[14px] app-input"
+                onChange={(iso) => setExamForm({ ...examForm, exam_date: iso })}
+                ariaLabel="Exam date"
+                required
               />
             </div>
             <div>
               <label className="block text-[13px] font-semibold text-[var(--ink-2)] mb-1.5">
                 Start time
               </label>
-              <input
-                type="time"
-                required
+              <TimePicker
                 value={examForm.start_time}
-                onChange={(e) => setExamForm({ ...examForm, start_time: e.target.value })}
-                className="w-full px-3.5 text-[14px] app-input"
+                onChange={(hhmm) => setExamForm({ ...examForm, start_time: hhmm })}
+                ariaLabel="Exam start time"
+                required
               />
             </div>
           </div>
