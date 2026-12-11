@@ -97,6 +97,8 @@ export const ProgressPage: React.FC<ProgressPageProps> = ({
     status: 'present' as AttendanceStatus,
     session_name: 'Regular Class',
   });
+  const [savingAtt, setSavingAtt] = useState(false);
+  const [attError, setAttError] = useState<string | null>(null);
   const [visibleRegisterCount, setVisibleRegisterCount] = useState(REGISTER_PAGE_SIZE);
   const [deleteTarget, setDeleteTarget] = useState<AttendanceRecord | null>(null);
   const [deletingAttendance, setDeletingAttendance] = useState(false);
@@ -374,6 +376,7 @@ export const ProgressPage: React.FC<ProgressPageProps> = ({
                 status: 'present',
                 session_name: 'Regular Class',
               });
+              setAttError(null);
               setAttDrawerOpen(true);
             }}
           >
@@ -971,15 +974,28 @@ export const ProgressPage: React.FC<ProgressPageProps> = ({
       {/* Record Attendance Drawer */}
       <Drawer
         isOpen={attDrawerOpen}
-        onClose={() => setAttDrawerOpen(false)}
+        onClose={() => {
+          if (!savingAtt) {
+            setAttError(null);
+            setAttDrawerOpen(false);
+          }
+        }}
         title="Record attendance"
         footer={
           <>
-            <Button variant="secondary" size="compact" onClick={() => setAttDrawerOpen(false)}>
+            <Button
+              variant="secondary"
+              size="compact"
+              disabled={savingAtt}
+              onClick={() => {
+                setAttError(null);
+                setAttDrawerOpen(false);
+              }}
+            >
               Cancel
             </Button>
-            <Button type="submit" form="att-form" size="compact">
-              Save
+            <Button type="submit" form="att-form" size="compact" disabled={savingAtt}>
+              {savingAtt ? 'Saving...' : 'Save'}
             </Button>
           </>
         }
@@ -988,11 +1004,31 @@ export const ProgressPage: React.FC<ProgressPageProps> = ({
           id="att-form"
           onSubmit={async (e) => {
             e.preventDefault();
-            await onCreateAttendance(attForm);
-            setAttDrawerOpen(false);
+            if (savingAtt) return;
+            setSavingAtt(true);
+            setAttError(null);
+            try {
+              await onCreateAttendance({
+                ...attForm,
+                session_name: attForm.session_name.trim() || 'Regular Class',
+              });
+              setAttDrawerOpen(false);
+            } catch (err: any) {
+              setAttError(err?.message || 'Unable to save attendance entry. Please try again.');
+            } finally {
+              setSavingAtt(false);
+            }
           }}
           className="space-y-4"
         >
+          {attError && (
+            <div
+              role="alert"
+              className="rounded-[12px] px-3.5 py-2.5 text-[13px] font-medium bg-[var(--risk-bg)] text-[var(--risk)] border border-[var(--risk)]/25"
+            >
+              {attError}
+            </div>
+          )}
           <div>
             <label className="block text-[13px] font-semibold text-[var(--ink-2)] mb-1.5">
               Subject
@@ -1000,7 +1036,10 @@ export const ProgressPage: React.FC<ProgressPageProps> = ({
             <select
               required
               value={attForm.subject_id}
-              onChange={(e) => setAttForm({ ...attForm, subject_id: Number(e.target.value) })}
+              onChange={(e) => {
+                setAttError(null);
+                setAttForm({ ...attForm, subject_id: Number(e.target.value) });
+              }}
               className="w-full px-3.5 text-[14px] app-input"
             >
               {subjects.map((s) => (
@@ -1017,7 +1056,10 @@ export const ProgressPage: React.FC<ProgressPageProps> = ({
               </label>
               <DatePicker
                 value={attForm.date}
-                onChange={(iso) => setAttForm({ ...attForm, date: iso })}
+                onChange={(iso) => {
+                  setAttError(null);
+                  setAttForm({ ...attForm, date: iso });
+                }}
                 ariaLabel="Attendance date"
                 required
               />
@@ -1028,7 +1070,10 @@ export const ProgressPage: React.FC<ProgressPageProps> = ({
               </label>
               <select
                 value={attForm.status}
-                onChange={(e) => setAttForm({ ...attForm, status: e.target.value as AttendanceStatus })}
+                onChange={(e) => {
+                  setAttError(null);
+                  setAttForm({ ...attForm, status: e.target.value as AttendanceStatus });
+                }}
                 className="w-full px-3.5 text-[14px] app-input"
               >
                 <option value="present">Present</option>
@@ -1036,6 +1081,26 @@ export const ProgressPage: React.FC<ProgressPageProps> = ({
                 <option value="cancelled">Cancelled</option>
               </select>
             </div>
+          </div>
+          <div>
+            <label
+              htmlFor="att-session-name"
+              className="block text-[13px] font-semibold text-[var(--ink-2)] mb-1.5"
+            >
+              Session name
+            </label>
+            <input
+              id="att-session-name"
+              type="text"
+              maxLength={100}
+              value={attForm.session_name}
+              onChange={(e) => {
+                setAttError(null);
+                setAttForm({ ...attForm, session_name: e.target.value });
+              }}
+              placeholder="e.g. Morning Lecture, Lab 2"
+              className="w-full px-3.5 text-[14px] app-input"
+            />
           </div>
         </form>
       </Drawer>

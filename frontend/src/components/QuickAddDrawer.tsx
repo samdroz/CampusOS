@@ -37,7 +37,9 @@ export const QuickAddDrawer: React.FC<QuickAddDrawerProps> = ({
   const [room, setRoom] = useState('');
   const [priority, setPriority] = useState<Priority>('medium');
   const [attStatus, setAttStatus] = useState<AttendanceStatus>('present');
+  const [sessionName, setSessionName] = useState('Regular Class');
   const [noteContent, setNoteContent] = useState('');
+  const [formError, setFormError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
@@ -49,7 +51,9 @@ export const QuickAddDrawer: React.FC<QuickAddDrawerProps> = ({
     setStartTime('09:00');
     setEndTime('09:50');
     setRoom('');
+    setSessionName('Regular Class');
     setNoteContent('');
+    setFormError(null);
   }, [kind, subjects]);
 
   if (!kind) return null;
@@ -65,7 +69,9 @@ export const QuickAddDrawer: React.FC<QuickAddDrawerProps> = ({
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (saving) return;
     setSaving(true);
+    setFormError(null);
     try {
       if (kind === 'subject') {
         await onCreateSubject({ name: title.trim(), code: code.trim().toUpperCase(), credits: 3 });
@@ -78,9 +84,16 @@ export const QuickAddDrawer: React.FC<QuickAddDrawerProps> = ({
       } else if (kind === 'session') {
         await onCreateSession({ subject_id: subjectId, day_of_week: dayOfWeek, start_time: startTime, end_time: endTime, room: room || undefined });
       } else if (kind === 'attendance') {
-        await onCreateAttendance({ subject_id: subjectId, date, status: attStatus, session_name: 'Regular Class' });
+        await onCreateAttendance({
+          subject_id: subjectId,
+          date,
+          status: attStatus,
+          session_name: sessionName.trim() || 'Regular Class',
+        });
       }
       onClose();
+    } catch (err: any) {
+      setFormError(err?.message || 'Unable to save entry. Please try again.');
     } finally {
       setSaving(false);
     }
@@ -103,6 +116,14 @@ export const QuickAddDrawer: React.FC<QuickAddDrawerProps> = ({
       }
     >
       <form id="quick-add-form" onSubmit={handleSubmit} className="space-y-4">
+        {formError && (
+          <div
+            role="alert"
+            className="rounded-[12px] px-3.5 py-2.5 text-[13px] font-medium bg-[var(--risk-bg)] text-[var(--risk)] border border-[var(--risk)]/25"
+          >
+            {formError}
+          </div>
+        )}
         {kind !== 'attendance' && (
           <div>
             <label className="block text-[13px] font-semibold text-[var(--ink-2)] mb-1.5">
@@ -188,20 +209,45 @@ export const QuickAddDrawer: React.FC<QuickAddDrawerProps> = ({
         )}
 
         {kind === 'attendance' && (
-          <div>
-            <label className="block text-[13px] font-semibold text-[var(--ink-2)] mb-1.5">
-              Status
-            </label>
-            <select
-              value={attStatus}
-              onChange={(e) => setAttStatus(e.target.value as AttendanceStatus)}
-              className="w-full px-3.5 text-[14px] app-input"
-            >
-              <option value="present">Present</option>
-              <option value="absent">Absent</option>
-              <option value="cancelled">Cancelled</option>
-            </select>
-          </div>
+          <>
+            <div>
+              <label className="block text-[13px] font-semibold text-[var(--ink-2)] mb-1.5">
+                Status
+              </label>
+              <select
+                value={attStatus}
+                onChange={(e) => {
+                  setFormError(null);
+                  setAttStatus(e.target.value as AttendanceStatus);
+                }}
+                className="w-full px-3.5 text-[14px] app-input"
+              >
+                <option value="present">Present</option>
+                <option value="absent">Absent</option>
+                <option value="cancelled">Cancelled</option>
+              </select>
+            </div>
+            <div>
+              <label
+                htmlFor="quick-att-session-name"
+                className="block text-[13px] font-semibold text-[var(--ink-2)] mb-1.5"
+              >
+                Session name
+              </label>
+              <input
+                id="quick-att-session-name"
+                type="text"
+                maxLength={100}
+                value={sessionName}
+                onChange={(e) => {
+                  setFormError(null);
+                  setSessionName(e.target.value);
+                }}
+                placeholder="e.g. Morning Lecture, Lab 2"
+                className="w-full px-3.5 text-[14px] app-input"
+              />
+            </div>
+          </>
         )}
 
         {kind === 'session' && (
