@@ -12,6 +12,7 @@ import { AcademicLoader } from './components/AcademicLoader';
 import { AvatarPickerModal } from './components/AvatarPickerModal';
 import { Button, Drawer } from './components/ui';
 import { formatGreeting } from './utils/greeting';
+import { getLocalIsoDate } from './utils/date';
 import { getPlayfulMessagesEnabled, setPlayfulMessagesEnabled } from './utils/playfulMessages';
 import { dismissMigrationNotice, isMigrationNoticeDismissed } from './utils/migrationNotice';
 
@@ -1162,7 +1163,7 @@ const MainApp: React.FC = () => {
                 onQuickAction={handleQuickAction}
                 onToggleAssignmentComplete={handleToggleAssignmentComplete}
                 onMarkSessionAttendance={async (subjectId, st, sessionName) => {
-                  const todayIso = new Date().toISOString().slice(0, 10);
+                  const todayIso = getLocalIsoDate();
                   await handleRecordAttendance({
                     subject_id: subjectId,
                     date: todayIso,

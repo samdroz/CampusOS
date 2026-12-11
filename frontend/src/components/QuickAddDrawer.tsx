@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { AttendanceStatus, Priority, Subject } from '../types';
 import { Button, DatePicker, Drawer, TimePicker } from './ui';
 import { QuickAddKind } from './Header';
+import { getLocalIsoDate } from '../utils/date';
 
 interface QuickAddDrawerProps {
   kind: QuickAddKind | null;
@@ -29,7 +30,7 @@ export const QuickAddDrawer: React.FC<QuickAddDrawerProps> = ({
   const [title, setTitle] = useState('');
   const [code, setCode] = useState('');
   const [subjectId, setSubjectId] = useState<number>(subjects[0]?.id || 0);
-  const [date, setDate] = useState(() => new Date().toISOString().slice(0, 10));
+  const [date, setDate] = useState(() => getLocalIsoDate());
   const [startTime, setStartTime] = useState('09:00');
   const [endTime, setEndTime] = useState('09:50');
   const [dayOfWeek, setDayOfWeek] = useState(0);
@@ -44,7 +45,7 @@ export const QuickAddDrawer: React.FC<QuickAddDrawerProps> = ({
     setTitle('');
     setCode('');
     setSubjectId(subjects[0]?.id || 0);
-    setDate(new Date().toISOString().slice(0, 10));
+    setDate(getLocalIsoDate());
     setStartTime('09:00');
     setEndTime('09:50');
     setRoom('');

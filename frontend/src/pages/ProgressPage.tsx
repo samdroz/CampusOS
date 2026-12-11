@@ -32,6 +32,7 @@ import {
 } from '../components/ui';
 import { AssessmentConfigEditor } from '../components/AssessmentConfigEditor';
 import { ConfirmModal } from '../components/ConfirmModal';
+import { getLocalIsoDate } from '../utils/date';
 
 const REGISTER_PAGE_SIZE = 25;
 
@@ -92,7 +93,7 @@ export const ProgressPage: React.FC<ProgressPageProps> = ({
   const [attDrawerOpen, setAttDrawerOpen] = useState(false);
   const [attForm, setAttForm] = useState({
     subject_id: subjects[0]?.id || 0,
-    date: new Date().toISOString().slice(0, 10),
+    date: getLocalIsoDate(),
     status: 'present' as AttendanceStatus,
     session_name: 'Regular Class',
   });
@@ -369,7 +370,7 @@ export const ProgressPage: React.FC<ProgressPageProps> = ({
             onClick={() => {
               setAttForm({
                 subject_id: subjects[0]?.id || 0,
-                date: new Date().toISOString().slice(0, 10),
+                date: getLocalIsoDate(),
                 status: 'present',
                 session_name: 'Regular Class',
               });

@@ -27,6 +27,7 @@ import {
   SkeletonBlock,
   SlotVariant,
 } from '../components/ui';
+import { getLocalIsoDate } from '../utils/date';
 
 interface DashboardPageProps {
   data: DashboardOverview | null;
@@ -50,14 +51,6 @@ interface DashboardPageProps {
 function toMinutes(hhmm: string): number {
   const [h, m] = hhmm.split(':').map((n) => parseInt(n, 10));
   return (Number.isFinite(h) ? h : 0) * 60 + (Number.isFinite(m) ? m : 0);
-}
-
-function toLocalIsoToday(): string {
-  const d = new Date();
-  const y = d.getFullYear();
-  const m = String(d.getMonth() + 1).padStart(2, '0');
-  const day = String(d.getDate()).padStart(2, '0');
-  return `${y}-${m}-${day}`;
 }
 
 const WEEKDAY_NAMES = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
@@ -85,7 +78,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
   const [milestoneDate, setMilestoneDate] = useState('');
   const [savingMilestone, setSavingMilestone] = useState(false);
 
-  const todayIso = toLocalIsoToday();
+  const todayIso = getLocalIsoDate();
   const now = new Date();
   const todayDow = (now.getDay() + 6) % 7;
   const nowMinutes = now.getHours() * 60 + now.getMinutes();
@@ -149,6 +142,11 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
       })),
     ].sort((a, b) => a.start.localeCompare(b.start));
 
+    const subjectSessionCounts = new Map<number, number>();
+    for (const cls of todayClasses) {
+      subjectSessionCounts.set(cls.subject_id, (subjectSessionCounts.get(cls.subject_id) ?? 0) + 1);
+    }
+
     let foundNext = false;
     return entries.map((entry) => {
       if (entry.kind === 'break') {
@@ -167,9 +165,16 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
         foundNext = true;
       }
 
-      const markedToday = attendanceRecords.some(
-        (r) => r.subject_id === entry.subjectId && r.date === todayIso
-      );
+      const targetSessionName = (entry.sessionName || '').trim().toLowerCase();
+      const singleSessionForSubject = (subjectSessionCounts.get(entry.subjectId ?? -1) ?? 0) === 1;
+      const markedToday = attendanceRecords.some((r) => {
+        if (r.subject_id !== entry.subjectId || r.date !== todayIso) return false;
+        const recSessionName = (r.session_name || '').trim().toLowerCase();
+        if (recSessionName === targetSessionName) return true;
+        // Pre-fix legacy compatibility: a generic "Regular Class" (or blank) entry
+        // only marks the slot when the subject has a single scheduled class today.
+        return singleSessionForSubject && (recSessionName === '' || recSessionName === 'regular class');
+      });
 
       return {
         ...entry,

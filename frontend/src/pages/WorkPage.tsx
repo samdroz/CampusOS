@@ -18,6 +18,7 @@ import {
   TimePicker,
 } from '../components/ui';
 import { ConfirmModal } from '../components/ConfirmModal';
+import { addLocalDaysIso } from '../utils/date';
 
 export type WorkTab = 'assignments' | 'exams' | 'notes';
 
@@ -92,7 +93,7 @@ export const WorkPage: React.FC<WorkPageProps> = ({
   const [assignForm, setAssignForm] = useState({
     title: '',
     subject_id: subjects[0]?.id || 0,
-    due_date: new Date(Date.now() + 86400000 * 3).toISOString().slice(0, 10),
+    due_date: addLocalDaysIso(3),
     priority: 'medium' as Priority,
     description: '',
   });
@@ -105,7 +106,7 @@ export const WorkPage: React.FC<WorkPageProps> = ({
   const [examForm, setExamForm] = useState({
     title: '',
     subject_id: subjects[0]?.id || 0,
-    exam_date: new Date(Date.now() + 86400000 * 7).toISOString().slice(0, 10),
+    exam_date: addLocalDaysIso(7),
     start_time: '09:30',
     end_time: '',
     location: '',
@@ -245,7 +246,7 @@ export const WorkPage: React.FC<WorkPageProps> = ({
     setAssignForm({
       title: '',
       subject_id: subjects[0]?.id || 0,
-      due_date: new Date(Date.now() + 86400000 * 3).toISOString().slice(0, 10),
+      due_date: addLocalDaysIso(3),
       priority: 'medium',
       description: '',
     });
@@ -272,7 +273,7 @@ export const WorkPage: React.FC<WorkPageProps> = ({
     setExamForm({
       title: '',
       subject_id: subjects[0]?.id || 0,
-      exam_date: new Date(Date.now() + 86400000 * 7).toISOString().slice(0, 10),
+      exam_date: addLocalDaysIso(7),
       start_time: '09:30',
       end_time: '',
       location: '',
