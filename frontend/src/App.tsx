@@ -1305,6 +1305,7 @@ const MainApp: React.FC = () => {
                 onNavigateToday={() => navigateToPage('today')}
                 onCreateAttendance={handleRecordAttendance}
                 onUpdateAttendance={handleUpdateAttendance}
+                onDeleteAttendance={handleDeleteAttendance}
                 onRefreshData={() => loadSemesterScopedData(viewedSemester?.id ?? null)}
                 onNotify={(kind, title, msg) => {
                   if (kind === 'success') success(title, msg);
