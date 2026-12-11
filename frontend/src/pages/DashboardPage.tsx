@@ -93,11 +93,19 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
     );
   }, [riskOverview]);
 
+  // Derive today's sessions from the client's local weekday when full sessions are loaded
+  // so timezone differences between browser and backend never show the wrong day's timetable.
+  const todaySessions = useMemo(() => {
+    const source =
+      sessions.length > 0
+        ? sessions.filter((s) => s.day_of_week === todayDow)
+        : data?.today_sessions || [];
+    return [...source].sort((a, b) => a.start_time.localeCompare(b.start_time));
+  }, [sessions, todayDow, data?.today_sessions]);
+
   // Build Day Strip slots combining today's classes + configured breaks
   const dayStripSlots = useMemo(() => {
-    const todayClasses = [...(data?.today_sessions || [])].sort((a, b) =>
-      a.start_time.localeCompare(b.start_time)
-    );
+    const todayClasses = todaySessions;
     if (todayClasses.length === 0) return [];
 
     const firstStart = toMinutes(todayClasses[0].start_time);
@@ -182,11 +190,11 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
         unmarked: variant === 'done' && !markedToday,
       };
     });
-  }, [data?.today_sessions, periodTimings, semesterSchedule, todayDow, nowMinutes, attendanceRecords, todayIso]);
+  }, [todaySessions, periodTimings, semesterSchedule, todayDow, nowMinutes, attendanceRecords, todayIso]);
 
   // Next class day preview when today has no classes
   const nextClassDayPreview = useMemo(() => {
-    if ((data?.today_sessions || []).length > 0 || sessions.length === 0) return null;
+    if (todaySessions.length > 0 || sessions.length === 0) return null;
     const todayDow = (now.getDay() + 6) % 7;
     for (let offset = 1; offset <= 7; offset += 1) {
       const targetDow = (todayDow + offset) % 7;
@@ -201,7 +209,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
       }
     }
     return null;
-  }, [data?.today_sessions, sessions, now]);
+  }, [todaySessions, sessions, now]);
 
   if (loading && !data) {
     return (
@@ -217,7 +225,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
   }
 
   // Hero headline
-  const todayClasses = data?.today_sessions || [];
+  const todayClasses = todaySessions;
   const remainingToday = todayClasses.filter((c) => toMinutes(c.end_time) > nowMinutes);
   const currentOrNextToday = remainingToday[0] || null;
 

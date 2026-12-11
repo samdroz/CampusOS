@@ -148,6 +148,26 @@ export const ProgressPage: React.FC<ProgressPageProps> = ({
   const targetPct = attendanceSummary?.warning_threshold ?? 75;
   const overallPct = attendanceSummary?.overall_percentage ?? null;
 
+  // Detect pre-fix legacy "Regular Class" (or blank) entries sharing a (subject, date)
+  // with specific scheduled session records so they never silently inflate totals.
+  const overlappingLegacyRecords = useMemo(() => {
+    const specificKeys = new Set<string>();
+    for (const r of attendanceRecords) {
+      const name = (r.session_name || '').trim().toLowerCase();
+      if (name && name !== 'regular class') {
+        specificKeys.add(`${r.subject_id}::${r.date}`);
+      }
+    }
+    return attendanceRecords.filter((r) => {
+      const name = (r.session_name || '').trim().toLowerCase();
+      return (name === '' || name === 'regular class') && specificKeys.has(`${r.subject_id}::${r.date}`);
+    });
+  }, [attendanceRecords]);
+  const overlappingLegacyIds = useMemo(
+    () => new Set(overlappingLegacyRecords.map((r) => r.id)),
+    [overlappingLegacyRecords]
+  );
+
   // What-if projection
   const whatIfSubject = attendanceSummary?.subjects.find((s) => s.subject_id === whatIfSubjId);
   const whatIfResult = useMemo(() => {
@@ -555,6 +575,31 @@ export const ProgressPage: React.FC<ProgressPageProps> = ({
             </Card>
 
             <Card title={`Attendance register (${attendanceRecords.length})`}>
+              {overlappingLegacyRecords.length > 0 && (
+                <div
+                  role="alert"
+                  className="mb-3 rounded-[14px] px-3.5 py-3 bg-[var(--warn-bg)] text-[var(--warn)] text-[13px] space-y-2"
+                >
+                  <p className="font-medium">
+                    {overlappingLegacyRecords.length === 1
+                      ? "1 legacy 'Regular Class' entry shares a date with specific session records and is counted separately in your totals."
+                      : `${overlappingLegacyRecords.length} legacy 'Regular Class' entries share a date with specific session records and are counted separately in your totals.`}
+                  </p>
+                  <div className="flex flex-wrap gap-2">
+                    {overlappingLegacyRecords.map((legacy) => (
+                      <button
+                        key={legacy.id}
+                        type="button"
+                        disabled={isReadOnly || !onDeleteAttendance}
+                        onClick={() => setDeleteTarget(legacy)}
+                        className="px-2.5 py-1 rounded-full text-[12px] font-semibold bg-[var(--surface)] text-[var(--ink)] border border-[var(--border-strong)] hover:bg-[var(--surface-hover)] disabled:opacity-40 disabled:cursor-not-allowed"
+                      >
+                        Review &amp; delete {legacy.subject_code || legacy.subject_name} ({legacy.date})
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
               {attendanceRecords.length === 0 ? (
                 <EmptyNotice
                   message="No classes marked yet. Mark today's first class to start your buffer."
@@ -581,6 +626,9 @@ export const ProgressPage: React.FC<ProgressPageProps> = ({
                             <span className="text-[12px] text-[var(--muted)] truncate max-w-[200px]">
                               {r.session_name}
                             </span>
+                          )}
+                          {overlappingLegacyIds.has(r.id) && (
+                            <Chip variant="warn">Legacy · review</Chip>
                           )}
                         </div>
                         <div className="flex items-center gap-1.5">
