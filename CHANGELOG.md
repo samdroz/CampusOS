@@ -2,6 +2,13 @@
 
 All notable changes to **CampusOS** are documented in this file.
 
+## [1.2.1] — Attendance & Security Patch (2026-12-15)
+
+### Fixed
+- **Attendance Today & Register:** Derived Today classes from the local calendar weekday, flagged overlapping legacy attendance entries, added session name input with save lock and inline error feedback, matched Today sessions by `session_name` using local calendar dates, and added delete confirmation, pagination, and session names to the attendance register (manually verified on Windows).
+- **Backup & Import Validation:** Added a 50 MiB payload size limit (`413`) to `POST /api/import`, enforced an explicit `StudentProfile` field allowlist on full-backup restore, validated imported `avatar_image_data` via magic-byte PNG/JPEG/WebP checks, and fixed `HTTP_413_CONTENT_TOO_LARGE` status handling in academic profile import preview.
+- **Origin/CSRF Consistency:** Enforced `verify_csrf_protection` on `/api/performance/assessment-schemes/impact-check` and `/api/sessions/schedule/impact-check`.
+
 ## [1.2.0] — A More Personal Academic Workspace (2026-12-10)
 
 ### Added
