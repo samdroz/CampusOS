@@ -1,3 +1,4 @@
+import base64
 import os
 import re
 import sys
@@ -6,6 +7,32 @@ from urllib.parse import urlparse
 from fastapi import Request, HTTPException, status
 from starlette.middleware.cors import CORSMiddleware
 from starlette.types import Scope, Receive, Send
+
+MAX_AVATAR_BYTES = 5 * 1024 * 1024
+AVATAR_DATA_URL_RE = re.compile(r"^data:image/(png|jpeg|webp);base64,([A-Za-z0-9+/=]+)$")
+
+
+def validate_avatar_data_url(data_url: str) -> str:
+    """Validates a base64 image data URL (PNG/JPEG/WebP, <= 5 MiB, magic-byte checked)."""
+    if not data_url or not isinstance(data_url, str):
+        raise ValueError("Avatar image data is required.")
+    m = AVATAR_DATA_URL_RE.match(data_url.strip())
+    if not m:
+        raise ValueError("Invalid image format. Only PNG, JPEG, and WebP data URLs are supported.")
+    fmt, b64_payload = m.group(1), m.group(2)
+    try:
+        raw = base64.b64decode(b64_payload, validate=True)
+    except Exception as exc:
+        raise ValueError("Corrupted base64 image payload.") from exc
+    if len(raw) == 0 or len(raw) > MAX_AVATAR_BYTES:
+        raise ValueError("Avatar image must be 5 MB or smaller.")
+    if fmt == "png" and not raw.startswith(b"\x89PNG\r\n\x1a\n"):
+        raise ValueError("File content does not match PNG header.")
+    if fmt == "jpeg" and not raw.startswith(b"\xff\xd8\xff"):
+        raise ValueError("File content does not match JPEG header.")
+    if fmt == "webp" and not (len(raw) >= 12 and raw[:4] == b"RIFF" and raw[8:12] == b"WEBP"):
+        raise ValueError("File content does not match WebP header.")
+    return data_url.strip()
 
 ALLOWED_ORIGIN_REGEX = re.compile(r"^https?://(127\.0\.0\.1|localhost)(:\d+)?$", re.IGNORECASE)
 ALLOWED_STATIC_ORIGINS = {

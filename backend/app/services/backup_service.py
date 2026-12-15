@@ -3,12 +3,14 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import re
 import sqlite3
 import threading
 import uuid
 from typing import Dict, Any, List, Optional
 from sqlalchemy.orm import Session
 from backend.app.core.config import get_app_data_dir
+from backend.app.core.security import validate_avatar_data_url
 from backend.app.models.models import (
     AcademicRegulationProfile,
     AcademicRegulationVersion,
@@ -924,7 +926,10 @@ def import_all_data(
 
         # 8. Settings & Profile (only on full backup restore)
         if wipe_existing:
-            for k, v in data.get("settings", {}).items():
+            raw_settings = data.get("settings") or {}
+            if not isinstance(raw_settings, dict):
+                raise ValueError("Invalid format: 'settings' must be a JSON object.")
+            for k, v in raw_settings.items():
                 st = db.query(Setting).filter(Setting.key == k).first()
                 if st:
                     st.value = str(v)
@@ -933,13 +938,47 @@ def import_all_data(
 
             prof_data = data.get("profile")
             if prof_data and isinstance(prof_data, dict):
+                allowed_profile_fields = {
+                    "full_name",
+                    "preferred_name",
+                    "roll_number",
+                    "register_number",
+                    "email",
+                    "institution",
+                    "degree",
+                    "department",
+                    "admission_year",
+                    "academic_year",
+                    "semester",
+                    "university",
+                    "total_semesters",
+                    "attendance_target",
+                    "onboarding_completed",
+                    "avatar_mode",
+                    "avatar_id",
+                    "avatar_initials_color",
+                    "avatar_image_data",
+                }
                 profile = db.query(StudentProfile).first()
                 if not profile:
                     profile = StudentProfile(full_name=prof_data.get("full_name") or "Student")
                     db.add(profile)
                 for k, val in prof_data.items():
-                    if hasattr(profile, k) and k != "id":
-                        setattr(profile, k, val)
+                    if k not in allowed_profile_fields:
+                        continue
+                    if k == "avatar_image_data" and val is not None and str(val).strip():
+                        val = validate_avatar_data_url(str(val))
+                    elif k == "avatar_mode" and val is not None:
+                        mode_val = str(val).strip().lower()
+                        if mode_val not in ("initials", "builtin", "upload"):
+                            raise ValueError("Invalid avatar_mode in backup profile.")
+                        val = mode_val
+                    elif k == "avatar_initials_color" and val is not None:
+                        color_val = str(val).strip()
+                        if not re.match(r"^#[0-9A-Fa-f]{6}$", color_val):
+                            raise ValueError("Invalid avatar_initials_color in backup profile.")
+                        val = color_val
+                    setattr(profile, k, val)
 
             active_sem = db.query(Semester).filter(Semester.is_current == True).first()
             sync_profile_semester_compat(db, active_sem)

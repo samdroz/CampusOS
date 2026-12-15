@@ -5,7 +5,7 @@ from datetime import datetime
 import base64
 import re
 from backend.app.core.database import get_db
-from backend.app.core.security import verify_csrf_protection
+from backend.app.core.security import verify_csrf_protection, validate_avatar_data_url
 from backend.app.models.models import (
     AcademicRegulationProfile, AcademicRegulationVersion,
     CalendarEvent, InternalAssessment, SemesterAcademicRecord, SubjectResult,
@@ -172,34 +172,11 @@ def update_profile(updates: StudentProfileUpdate, db: Session = Depends(get_db))
     return profile_to_out(db, profile)
 
 
-MAX_AVATAR_BYTES = 5 * 1024 * 1024
-DATA_URL_RE = re.compile(r"^data:image/(png|jpeg|webp);base64,([A-Za-z0-9+/=]+)$")
-
-
 def _validate_avatar_data_url(data_url: str) -> str:
-    if not data_url or not isinstance(data_url, str):
-        raise HTTPException(status_code=400, detail="Avatar image data is required.")
-    m = DATA_URL_RE.match(data_url.strip())
-    if not m:
-        raise HTTPException(
-            status_code=400,
-            detail="Invalid image format. Only PNG, JPEG, and WebP data URLs are supported.",
-        )
-    fmt, b64_payload = m.group(1), m.group(2)
     try:
-        raw = base64.b64decode(b64_payload, validate=True)
-    except Exception:
-        raise HTTPException(status_code=400, detail="Corrupted base64 image payload.")
-    if len(raw) == 0 or len(raw) > MAX_AVATAR_BYTES:
-        raise HTTPException(status_code=400, detail="Avatar image must be 5 MB or smaller.")
-    # Verify actual image magic bytes, not just MIME/extension
-    if fmt == "png" and not raw.startswith(b"\x89PNG\r\n\x1a\n"):
-        raise HTTPException(status_code=400, detail="File content does not match PNG header.")
-    if fmt == "jpeg" and not raw.startswith(b"\xff\xd8\xff"):
-        raise HTTPException(status_code=400, detail="File content does not match JPEG header.")
-    if fmt == "webp" and not (len(raw) >= 12 and raw[:4] == b"RIFF" and raw[8:12] == b"WEBP"):
-        raise HTTPException(status_code=400, detail="File content does not match WebP header.")
-    return data_url.strip()
+        return validate_avatar_data_url(data_url)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
 
 
 @router.put("/avatar", response_model=StudentProfileOut, dependencies=[Depends(verify_csrf_protection)])

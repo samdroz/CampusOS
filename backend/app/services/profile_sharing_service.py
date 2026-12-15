@@ -177,7 +177,7 @@ def parse_and_preview_profile_import(
     raw_bytes = raw_payload.encode("utf-8", errors="replace")
     if len(raw_bytes) > MAX_PROFILE_IMPORT_BYTES:
         raise HTTPException(
-            status_code=status.HTTP_413_CONTENT_ENTITY_TOO_LARGE,
+            status_code=status.HTTP_413_CONTENT_TOO_LARGE,
             detail=f"Imported profile exceeds maximum allowed size ({MAX_PROFILE_IMPORT_BYTES} bytes).",
         )
 

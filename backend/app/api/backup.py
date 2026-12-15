@@ -37,13 +37,44 @@ def export_data(db: Session = Depends(get_db)):
     return export_all_data(db)
 
 
+MAX_FULL_IMPORT_BYTES = 50 * 1024 * 1024  # 50 MiB
+
+
 @router.post("/import")
-def import_data(
+async def import_data(
     request: Request,
-    payload: Dict[str, Any] = Body(...),
     db: Session = Depends(get_db),
 ):
     verify_csrf_protection(request)
+    content_length = request.headers.get("content-length")
+    if content_length:
+        try:
+            if int(content_length) > MAX_FULL_IMPORT_BYTES:
+                raise HTTPException(
+                    status_code=status.HTTP_413_CONTENT_TOO_LARGE,
+                    detail=f"Import payload exceeds maximum allowed size ({MAX_FULL_IMPORT_BYTES} bytes).",
+                )
+        except ValueError:
+            pass
+    raw_body = await request.body()
+    if len(raw_body) > MAX_FULL_IMPORT_BYTES:
+        raise HTTPException(
+            status_code=status.HTTP_413_CONTENT_ENTITY_TOO_LARGE,
+            detail=f"Import payload exceeds maximum allowed size ({MAX_FULL_IMPORT_BYTES} bytes).",
+        )
+    try:
+        import json
+        payload = json.loads(raw_body.decode("utf-8"))
+    except Exception as exc:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"Invalid JSON payload: {exc}",
+        ) from exc
+    if not isinstance(payload, dict):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Import payload must be a JSON object.",
+        )
     try:
         create_pre_restore_snapshot(db, reason="Pre-restore snapshot before JSON full import")
     except Exception as pre_exc:

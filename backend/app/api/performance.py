@@ -180,7 +180,11 @@ def get_assessment_schemes(
     return get_assessment_scheme_bundle(db, semester_id=semester_id)
 
 
-@router.post("/assessment-schemes/impact-check", response_model=AssessmentImpactCheckOut)
+@router.post(
+    "/assessment-schemes/impact-check",
+    response_model=AssessmentImpactCheckOut,
+    dependencies=[Depends(verify_csrf_protection)],
+)
 def post_assessment_scheme_impact_check(
     data: AssessmentSchemeUpsert,
     db: Session = Depends(get_db),

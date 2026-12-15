@@ -371,7 +371,7 @@ def get_semester_schedule(
     return _build_semester_schedule(db, sem.id if sem else None)
 
 
-@router.post("/schedule/impact-check", response_model=ScheduleImpactCheckOut)
+@router.post("/schedule/impact-check", response_model=ScheduleImpactCheckOut, dependencies=[Depends(verify_csrf_protection)])
 def check_schedule_impact(
     data: ScheduleImpactCheckRequest,
     db: Session = Depends(get_db),
