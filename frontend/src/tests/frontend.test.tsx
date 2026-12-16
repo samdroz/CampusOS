@@ -1571,7 +1571,7 @@ describe('Frontend Business Logic & Validation Test Suite', () => {
         />
       );
 
-      expect(screen.getByText('Classes · Calendar')).toBeTruthy();
+      expect(screen.getByText('Work · Calendar')).toBeTruthy();
       fireEvent.click(screen.getByText('Export Full Offline Backup (JSON)'));
       expect(exportSpy).toHaveBeenCalled();
     });

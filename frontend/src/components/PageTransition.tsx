@@ -14,7 +14,7 @@ export const PageTransition: React.FC<PageTransitionProps> = ({ pageKey, childre
   }, [pageKey]);
 
   return (
-    <div key={pageKey} className="w-full min-h-full animate-fadeIn">
+    <div key={pageKey} className="w-full min-h-full campus-page-enter">
       {children}
     </div>
   );

@@ -1,20 +1,20 @@
-# CampusOS v1.2.1 — Attendance & Security Patch
+# CampusOS v1.2.2 — Sidebar Redesign and Global UI Refinement
 
 ## Release Overview
-CampusOS **v1.2.1** is a focused maintenance release on top of v1.2.0, resolving attendance register and local-date scheduling issues and hardening local API import and origin-check protections—100% offline, local-first, with zero telemetry.
+CampusOS **v1.2.2** is a focused UI/UX refinement release featuring the redesigned Sidebar v2, restructured 4-category navigation, application-wide 600ms Fade + Slide Up page transitions, and harmonized light/dark design tokens—remaining 100% offline with zero telemetry and full backward compatibility for existing user data.
 
-> **Upgrading from v1.2.0 or earlier:** Your existing `%APPDATA%\CampusOS\campusos.db` academic data is preserved automatically.
+> **Upgrading from v1.2.1 or earlier:** Your existing `%APPDATA%\CampusOS\campusos.db` academic data and preferences are preserved automatically.
 
 ---
 
-## What's Fixed in v1.2.1
+## What's New in v1.2.2
 
-### Attendance & Today Schedule Reliability
-- Derived **Today** classes from the local calendar weekday and matched Today sessions by `session_name` using local calendar dates.
-- Added session name input, save lock, inline error feedback, and overlapping legacy entry flagging.
-- Added delete confirmation, pagination, and session names to the attendance register (manually verified on Windows).
+### Redesigned Sidebar (v2)
+- **4 Primary Categories + Settings:** Cleanly organized into `Today`, `Classes`, `Work`, and `Progress`, with `Settings` anchored below the divider alongside your profile row.
+- **Live Badges & Up Next Card:** Real-time remaining classes count, due work items (3-day window, capped at `99+`), attendance percentage badge (displaying genuine `0%` when applicable and using unrounded values for threshold checks), and a single `Up Next` card supporting upcoming, ongoing, cancelled, and holiday states.
+- **Quick Add Menu:** Keyboard-accessible `Quick add` menu (`Task`, `Exam`, `Note`, `Event`) with today's date prefilled.
+- **Persistent Collapse & Responsive Drawer:** 280px expanded / 72px collapsed sidebar (`Ctrl/Cmd + B` or permanently visible `>= 44px` toggle) plus an accessible drawer below 640px.
 
-### Defensive Security Hardening
-- Enforced a 50 MiB payload size cap (`413`) on `POST /api/import`, an explicit `StudentProfile` field allowlist during full-backup restore, and magic-byte PNG/JPEG/WebP validation on imported `avatar_image_data`.
-- Fixed `HTTP_413_CONTENT_TOO_LARGE` handling in academic profile import preview.
-- Enforced `verify_csrf_protection` consistently across `/api/performance/assessment-schemes/impact-check` and `/api/sessions/schedule/impact-check`.
+### Navigation Restructuring & Global Transitions
+- **Prominent Calendar & Unified Settings:** `Calendar` is now prominently inside `Work`, `Semesters` and `Attendance Register` are inside `Classes`, and `Academic Rules` is inside `Settings`, with full legacy route compatibility.
+- **600ms Fade + Slide Up Transitions:** Smooth `600ms` (`10px`, `cubic-bezier(0.22, 1, 0.36, 1)`) page transitions across all main views and subpages, respecting `prefers-reduced-motion` and CampusOS motion preferences.

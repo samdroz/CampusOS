@@ -1,6 +1,7 @@
 import React, { useMemo, useState, useEffect, useRef } from 'react';
 import { ArrowLeft, ChevronDown, ChevronRight, Pencil, Pin, Plus, Search, Trash2 } from 'lucide-react';
-import { Assignment, Exam, ExamTopicItem, Note, Priority, Subject } from '../types';
+import { Assignment, Exam, ExamTopicItem, Note, Priority, Semester, Subject, UnifiedCalendarItem } from '../types';
+import { CalendarSection } from '../components/CalendarSection';
 import {
   Button,
   Card,
@@ -20,16 +21,19 @@ import {
 import { ConfirmModal } from '../components/ConfirmModal';
 import { addLocalDaysIso } from '../utils/date';
 
-export type WorkTab = 'assignments' | 'exams' | 'notes';
+export type WorkTab = 'assignments' | 'exams' | 'notes' | 'calendar';
 
 interface WorkPageProps {
   activeTab: WorkTab;
   onChangeTab: (tab: WorkTab) => void;
+  viewedSemester?: Semester | null;
   subjects: Subject[];
   assignments: Assignment[];
   exams: Exam[];
   notes: Note[];
   isReadOnly?: boolean;
+  onRefreshData?: () => Promise<void>;
+  onOpenSourceRecord?: (item: UnifiedCalendarItem) => void;
   selectedExamId?: number | null;
   onSelectExam?: (id: number | null) => void;
   initialEditExamId?: number | null;
@@ -59,11 +63,14 @@ function daysUntil(dateStr: string): number {
 export const WorkPage: React.FC<WorkPageProps> = ({
   activeTab,
   onChangeTab,
+  viewedSemester = null,
   subjects,
   assignments,
   exams,
   notes,
   isReadOnly = false,
+  onRefreshData,
+  onOpenSourceRecord,
   selectedExamId = null,
   onSelectExam,
   initialEditExamId = null,
@@ -523,13 +530,14 @@ export const WorkPage: React.FC<WorkPageProps> = ({
             { id: 'assignments', label: 'Assignments' },
             { id: 'exams', label: 'Exams' },
             { id: 'notes', label: 'Notes' },
+            { id: 'calendar', label: 'Calendar' },
           ]}
           activeId={activeTab}
           onChange={onChangeTab}
           ariaLabel="Work tabs"
         />
 
-        {!isReadOnly && (
+        {!isReadOnly && activeTab !== 'calendar' && (
           <Button
             variant="primary"
             size="compact"
@@ -550,6 +558,18 @@ export const WorkPage: React.FC<WorkPageProps> = ({
           </Button>
         )}
       </div>
+
+      {activeTab === 'calendar' && (
+        <div className="campus-tab-enter">
+          <CalendarSection
+            viewedSemester={viewedSemester}
+            isReadOnly={isReadOnly}
+            onRefreshData={onRefreshData || (async () => {})}
+            onOpenSourceRecord={onOpenSourceRecord}
+            onNotify={onNotify}
+          />
+        </div>
+      )}
 
       {/* TAB 1: ASSIGNMENTS */}
       {activeTab === 'assignments' && (

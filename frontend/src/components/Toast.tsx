@@ -80,7 +80,7 @@ export const ToastProvider: React.FC<{ children: React.ReactNode }> = ({ childre
             <div
               key={toast.id}
               style={{ boxShadow: 'var(--shadow-pop)' }}
-              className="pointer-events-auto w-full flex items-center gap-3 px-4 py-3 rounded-[16px] border border-[var(--border)] bg-[var(--surface)] text-[var(--ink)] animate-fadeIn"
+              className="pointer-events-auto w-full flex items-center gap-3 px-4 py-3 rounded-[16px] border border-[var(--border)] bg-[var(--surface)] text-[var(--ink)] campus-toast-enter"
             >
               <span className={`w-1.5 h-6 rounded-full shrink-0 ${accentDot}`} aria-hidden="true" />
               <div>{icon}</div>

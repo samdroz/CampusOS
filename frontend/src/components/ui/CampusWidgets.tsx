@@ -147,7 +147,7 @@ export const MeterBar: React.FC<MeterBarProps> = ({
         aria-valuemax={100}
       >
         <div
-          className="h-full rounded-full transition-all duration-200"
+          className="h-full rounded-full transition-all duration-[var(--dur-progress)] ease-[var(--ease-out)]"
           style={{ width: `${clamped}%`, backgroundColor: fillVar }}
         />
         {target > 0 && target < 100 && (

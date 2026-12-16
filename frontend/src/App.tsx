@@ -1,7 +1,13 @@
 import React, { useState, useEffect, useCallback, useRef, Suspense, lazy } from 'react';
 import { AlertCircle, RefreshCw, Lock, RotateCcw, Layers, X } from 'lucide-react';
 import { ToastProvider, useToast } from './components/Toast';
-import { Sidebar, PrimarySection, SettingsSection } from './components/Sidebar';
+import { Sidebar, PrimarySection, SettingsSection, SidebarQuickAddKind } from './components/Sidebar';
+import {
+  computeAttendanceBadge,
+  computeTodayAndUpNext,
+  computeWorkDueCount,
+  UpNextState,
+} from './utils/sidebarMetrics';
 import { Header, QuickAddKind } from './components/Header';
 import { QuickAddDrawer } from './components/QuickAddDrawer';
 import { CommandPalette } from './components/CommandPalette';
@@ -34,6 +40,7 @@ import {
   AcademicRegulationProfile,
   AcademicRiskOverview,
   AssessmentSchemeBundle,
+  CalendarEvent,
   InternalAssessment,
   Semester,
   SemesterAcademicRecord,
@@ -161,16 +168,48 @@ const MainApp: React.FC = () => {
   const navigateToPage = useCallback((target: string, subTab?: string) => {
     if (target === 'today' || target === 'dashboard') {
       setCurrentPage('today');
-    } else if (target === 'classes' || target === 'timetable' || target === 'calendar' || target === 'subjects') {
+    } else if (
+      target === 'classes' ||
+      target === 'timetable' ||
+      target === 'subjects' ||
+      target === 'classes-attendance' ||
+      target === 'semesters' ||
+      target === 'schedule' ||
+      target === 'timings' ||
+      target === 'milestones'
+    ) {
       setCurrentPage('classes');
       setSelectedSubjectId(null);
-      if (subTab === 'timetable' || subTab === 'calendar' || subTab === 'subjects') setClassesTab(subTab);
-      else if (target === 'calendar' || target === 'subjects' || target === 'timetable') setClassesTab(target);
-    } else if (target === 'work' || target === 'assignments' || target === 'exams' || target === 'notes') {
+      if (
+        subTab === 'timetable' ||
+        subTab === 'subjects' ||
+        subTab === 'attendance' ||
+        subTab === 'semesters'
+      ) {
+        setClassesTab(subTab);
+      } else if (target === 'subjects') {
+        setClassesTab('subjects');
+      } else if (target === 'classes-attendance') {
+        setClassesTab('attendance');
+      } else if (target === 'semesters') {
+        setClassesTab('semesters');
+      } else {
+        setClassesTab('timetable');
+      }
+    } else if (
+      target === 'work' ||
+      target === 'assignments' ||
+      target === 'exams' ||
+      target === 'notes' ||
+      target === 'calendar'
+    ) {
       setCurrentPage('work');
       setSelectedExamId(null);
-      if (subTab === 'assignments' || subTab === 'exams' || subTab === 'notes') setWorkTab(subTab);
-      else if (target === 'assignments' || target === 'exams' || target === 'notes') setWorkTab(target);
+      if (subTab === 'assignments' || subTab === 'exams' || subTab === 'notes' || subTab === 'calendar') {
+        setWorkTab(subTab);
+      } else if (target === 'assignments' || target === 'exams' || target === 'notes' || target === 'calendar') {
+        setWorkTab(target);
+      }
     } else if (
       target === 'progress' ||
       target === 'attendance' ||
@@ -185,20 +224,9 @@ const MainApp: React.FC = () => {
       else if (target === 'attendance') setProgressTab('attendance');
       else if (target === 'internal-marks' || target === 'marks') setProgressTab('marks');
       else if (target === 'performance' || target === 'analytics' || target === 'trends') setProgressTab('trends');
-    } else if (
-      target === 'setup' ||
-      target === 'semesters' ||
-      target === 'regulations' ||
-      target === 'rules' ||
-      target === 'schedule' ||
-      target === 'timings' ||
-      target === 'milestones'
-    ) {
-      setCurrentPage('setup');
-      if (subTab === 'semesters' || subTab === 'rules' || subTab === 'schedule') setSetupTab(subTab);
-      else if (target === 'semesters') setSetupTab('semesters');
-      else if (target === 'regulations' || target === 'rules') setSetupTab('rules');
-      else if (target === 'schedule' || target === 'timings' || target === 'milestones') setSetupTab('schedule');
+    } else if (target === 'setup' || target === 'regulations' || target === 'rules') {
+      setSettingsSection('rules');
+      setCurrentPage('settings');
     } else if (
       target === 'appearance' ||
       target === 'preferences' ||
@@ -212,6 +240,7 @@ const MainApp: React.FC = () => {
       if (
         subTab === 'profile' ||
         subTab === 'appearance' ||
+        subTab === 'rules' ||
         subTab === 'preferences' ||
         subTab === 'backup' ||
         subTab === 'about'
@@ -276,6 +305,29 @@ const MainApp: React.FC = () => {
     effective_by_day: {},
   });
   const [milestones, setMilestones] = useState<SemesterMilestone[]>([]);
+  const [calendarEvents, setCalendarEvents] = useState<CalendarEvent[]>([]);
+  const [nowTick, setNowTick] = useState<Date>(() => new Date());
+  const [sidebarCollapsed, setSidebarCollapsed] = useState<boolean>(() => {
+    try {
+      const saved = localStorage.getItem('campusos_sidebar_collapsed');
+      if (saved === 'true') return true;
+      if (saved === 'false') return false;
+      return typeof window !== 'undefined' ? window.innerWidth < 1024 : false;
+    } catch {
+      return false;
+    }
+  });
+  const handleToggleSidebarCollapse = useCallback(() => {
+    setSidebarCollapsed((prev) => {
+      const next = !prev;
+      try {
+        localStorage.setItem('campusos_sidebar_collapsed', String(next));
+      } catch {
+        // ignore storage errors
+      }
+      return next;
+    });
+  }, []);
   const [profile, setProfile] = useState<StudentProfile | null>(null);
   const [settings, setSettings] = useState<SettingsMap>(defaultSettings);
   const [loading, setLoading] = useState<boolean>(true);
@@ -420,6 +472,7 @@ const MainApp: React.FC = () => {
         scheduleResp,
         milestonesResp,
         assessBundleResp,
+        calEventsResp,
       ] = await Promise.all([
         capture('dashboard', () => api.dashboard.get(targetSemesterId, reqInit)),
         capture('subjects', () => api.subjects.list(targetSemesterId, reqInit)),
@@ -485,6 +538,12 @@ const MainApp: React.FC = () => {
               return null as AssessmentSchemeBundle | null;
             })
           : Promise.resolve(null as AssessmentSchemeBundle | null),
+        targetSemesterId !== null && typeof api.calendar?.listEvents === 'function'
+          ? api.calendar.listEvents({ semester_id: targetSemesterId }, reqInit).catch((e: unknown) => {
+              if (isAbortError(e)) throw e;
+              return [] as CalendarEvent[];
+            })
+          : Promise.resolve([] as CalendarEvent[]),
       ]);
 
       if (gen !== fetchGenRef.current || controller.signal.aborted) {
@@ -516,6 +575,7 @@ const MainApp: React.FC = () => {
         setPeriodTimings(timingsResp || []);
       }
       setMilestones(milestonesResp || []);
+      setCalendarEvents(calEventsResp || []);
       if (assessBundleResp) {
         setAssessmentBundle(assessBundleResp);
       }
@@ -728,6 +788,11 @@ const MainApp: React.FC = () => {
         setIsCommandPaletteOpen((v) => !v);
         return;
       }
+      if (!isEditable && (e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === 'b') {
+        e.preventDefault();
+        handleToggleSidebarCollapse();
+        return;
+      }
       if (!isEditable && !e.ctrlKey && !e.metaKey && !e.altKey && e.key.toLowerCase() === 'n') {
         if (!isCommandPaletteOpen && !showOnboarding && !quickDrawerKind) {
           e.preventDefault();
@@ -737,7 +802,54 @@ const MainApp: React.FC = () => {
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [isCommandPaletteOpen, showOnboarding, quickDrawerKind, handleQuickAction]);
+  }, [isCommandPaletteOpen, showOnboarding, quickDrawerKind, handleQuickAction, handleToggleSidebarCollapse]);
+
+  // Minute-aligned clock, midnight date change, and focus/visibility recomputation
+  useEffect(() => {
+    let timeoutId: number | undefined;
+    let intervalId: number | undefined;
+
+    const tick = () => setNowTick(new Date());
+
+    const scheduleAligned = () => {
+      const d = new Date();
+      const msUntilNextMin = (60 - d.getSeconds()) * 1000 - d.getMilliseconds() + 50;
+      timeoutId = window.setTimeout(() => {
+        tick();
+        intervalId = window.setInterval(tick, 60000);
+      }, Math.max(100, msUntilNextMin));
+    };
+
+    scheduleAligned();
+
+    const onVisibilityOrFocus = () => {
+      if (document.visibilityState === 'visible') {
+        tick();
+      }
+    };
+
+    const onResize = () => {
+      try {
+        if (localStorage.getItem('campusos_sidebar_collapsed') === null) {
+          setSidebarCollapsed(window.innerWidth < 1024);
+        }
+      } catch {
+        // ignore
+      }
+    };
+
+    window.addEventListener('focus', onVisibilityOrFocus);
+    document.addEventListener('visibilitychange', onVisibilityOrFocus);
+    window.addEventListener('resize', onResize);
+
+    return () => {
+      if (timeoutId !== undefined) window.clearTimeout(timeoutId);
+      if (intervalId !== undefined) window.clearInterval(intervalId);
+      window.removeEventListener('focus', onVisibilityOrFocus);
+      document.removeEventListener('visibilitychange', onVisibilityOrFocus);
+      window.removeEventListener('resize', onResize);
+    };
+  }, []);
 
   // Suppress default Microsoft Edge WebView2 browser context menu on non-editable surfaces
   // while preserving Cut/Copy/Paste/Select All inside editable inputs and textareas.
@@ -968,17 +1080,60 @@ const MainApp: React.FC = () => {
     currentPage === 'today' ||
     currentPage === 'classes' ||
     currentPage === 'work' ||
-    currentPage === 'progress' ||
-    currentPage === 'setup'
+    currentPage === 'progress'
       ? (currentPage as PrimarySection)
       : null;
 
+  useEffect(() => {
+    const label =
+      currentPage === 'today'
+        ? 'Today'
+        : currentPage === 'classes'
+        ? 'Classes'
+        : currentPage === 'work'
+        ? 'Work'
+        : currentPage === 'progress'
+        ? 'Progress'
+        : 'Settings';
+    document.title = `${label} · CampusOS`;
+  }, [currentPage]);
+
+  const { todayRemainingCount, upNext } = React.useMemo(
+    () =>
+      computeTodayAndUpNext({
+        sessions,
+        calendarEvents,
+        semesterSchedule,
+        now: nowTick,
+      }),
+    [sessions, calendarEvents, semesterSchedule, nowTick]
+  );
+
+  const workDueCount = React.useMemo(
+    () => computeWorkDueCount(assignments, exams, nowTick),
+    [assignments, exams, nowTick]
+  );
+
+  const attendanceBadge = React.useMemo(
+    () => computeAttendanceBadge(attendanceSummary, settings.attendance_threshold),
+    [attendanceSummary, settings.attendance_threshold]
+  );
+
   return (
-    <div className="flex h-screen bg-[var(--bg)] text-[var(--ink)] overflow-hidden font-sans transition-colors duration-150">
-      {/* Sidebar Navigation (5 categories) */}
+    <div className="flex h-screen bg-[var(--bg)] text-[var(--ink)] overflow-hidden font-sans transition-colors duration-200">
+      <a
+        href="#main-content"
+        className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-[100] focus:px-4 focus:py-2.5 focus:rounded-[12px] focus:bg-[var(--primary)] focus:text-[var(--primary-ink)] focus:font-semibold focus:shadow-lg"
+      >
+        Skip to main content
+      </a>
+
+      {/* Sidebar Navigation (4 categories + Settings) */}
       <Sidebar
         currentSection={activeNavSection}
         isInSettings={currentPage === 'settings'}
+        collapsed={sidebarCollapsed}
+        onToggleCollapse={handleToggleSidebarCollapse}
         onSelectSection={(sec) => {
           setSettingsSection(null);
           navigateToPage(sec);
@@ -991,8 +1146,18 @@ const MainApp: React.FC = () => {
           setCurrentPage('settings');
         }}
         onOpenAvatarPicker={() => setAvatarPickerOpen(true)}
-        pendingAssignmentsCount={dashboardData?.pending_assignments_count || 0}
-        attendanceIsWarning={dashboardData?.attendance_is_warning || false}
+        onQuickAdd={(kind: SidebarQuickAddKind) => handleQuickAction(kind)}
+        onOpenUpNext={(state: UpNextState) => {
+          if (state.state === 'upcoming' || state.state === 'ongoing') {
+            navigateToPage('classes', 'timetable');
+          } else {
+            navigateToPage('today');
+          }
+        }}
+        todayRemainingCount={todayRemainingCount}
+        workDueCount={workDueCount}
+        attendanceBadge={attendanceBadge}
+        upNext={upNext}
         studentName={studentDisplayName}
         studentId={profile?.roll_number?.trim() || profile?.register_number?.trim() || settings.student_id || ''}
         avatarMode={profile?.avatar_mode ?? 'initials'}
@@ -1002,9 +1167,9 @@ const MainApp: React.FC = () => {
       />
 
       {/* Main Content Area */}
-      <div className="flex-1 flex flex-col h-full overflow-hidden bg-[var(--bg)]">
+      <div className="flex-1 min-w-0 flex flex-col h-full overflow-hidden bg-[var(--bg)]">
         {/* Scrollable Workspace Body */}
-        <main className="flex-1 overflow-y-auto overflow-x-hidden pb-24 min-[900px]:pb-10">
+        <main id="main-content" tabIndex={-1} className="flex-1 overflow-y-auto overflow-x-hidden pb-16 sm:pb-10 focus:outline-none">
           {/* Shared Page Header */}
           <Header
             eyebrow={headerEyebrow}
@@ -1085,7 +1250,7 @@ const MainApp: React.FC = () => {
                 <button
                   onClick={() => {
                     handleDismissMigrationBanner();
-                    setCurrentPage('calendar');
+                    navigateToPage('calendar');
                   }}
                   className="px-2.5 py-1 rounded-lg bg-surface border border-border-subtle text-txt-primary hover:bg-surface-hover"
                 >
@@ -1094,7 +1259,7 @@ const MainApp: React.FC = () => {
                 <button
                   onClick={() => {
                     handleDismissMigrationBanner();
-                    setCurrentPage('semesters');
+                    navigateToPage('semesters');
                   }}
                   className="px-2.5 py-1 rounded-lg bg-accent text-white font-medium hover:bg-accent-hover"
                 >
@@ -1236,6 +1401,51 @@ const MainApp: React.FC = () => {
                 onUpdateSubject={handleUpdateSubject}
                 onDeleteSubject={handleDeleteSubject}
                 onRefreshData={() => loadSemesterScopedData(viewedSemester?.id ?? null)}
+                onCreateAttendance={handleRecordAttendance}
+                onUpdateAttendance={handleUpdateAttendance}
+                onDeleteAttendance={handleDeleteAttendance}
+                onOpenAttendanceAnalytics={() => navigateToPage('progress', 'attendance')}
+                semestersContent={
+                  <SetupPage
+                    activeTab="semesters"
+                    onChangeTab={setSetupTab}
+                    hideTopTabs
+                    semesters={semesters}
+                    viewedSemester={viewedSemester}
+                    subjects={subjects}
+                    assessmentBundle={assessmentBundle}
+                    onRefreshAssessments={() => loadSemesterScopedData(viewedSemester?.id ?? null)}
+                    regulationProfiles={regulationProfiles}
+                    settings={settings}
+                    periodTimings={periodTimings}
+                    semesterSchedule={semesterSchedule}
+                    milestones={milestones}
+                    onUpdateSettings={handleUpdateSettings}
+                    onSelectSemester={(id) => {
+                      handleSelectViewedSemester(id);
+                      navigateToPage('today');
+                    }}
+                    onCreateSemester={handleCreateSemester}
+                    onUpdateSemester={handleUpdateSemester}
+                    onActivateSemester={handleActivateSemester}
+                    onArchiveSemester={handleArchiveSemester}
+                    onReopenSemester={handleReopenSemester}
+                    onDeleteSemester={handleDeleteSemester}
+                    onRefreshRegulations={async () => {
+                      const [regList, semList] = await Promise.all([
+                        api.regulations.list().catch(() => regulationProfiles),
+                        api.semesters.list().catch(() => semesters),
+                      ]);
+                      setRegulationProfiles(regList);
+                      setSemesters(semList);
+                    }}
+                    onNotify={(kind, title, msg) => {
+                      if (kind === 'success') success(title, msg);
+                      else if (kind === 'error') error(title, msg);
+                      else info(title, msg);
+                    }}
+                  />
+                }
                 onOpenSourceRecord={(item) => {
                   if (item.source === 'exam' && item.source_id) {
                     setInitialEditExamId(item.source_id);
@@ -1259,11 +1469,22 @@ const MainApp: React.FC = () => {
                   setSelectedExamId(null);
                   setWorkTab(t);
                 }}
+                viewedSemester={viewedSemester}
                 subjects={subjects}
                 assignments={assignments}
                 exams={exams}
                 notes={notes}
                 isReadOnly={isViewedReadOnly}
+                onRefreshData={() => loadSemesterScopedData(viewedSemester?.id ?? null)}
+                onOpenSourceRecord={(item) => {
+                  if (item.source === 'exam' && item.source_id) {
+                    setInitialEditExamId(item.source_id);
+                    navigateToPage('work', 'exams');
+                  } else if (item.source === 'assignment' && item.source_id) {
+                    setInitialEditAssignId(item.source_id);
+                    navigateToPage('work', 'assignments');
+                  }
+                }}
                 selectedExamId={selectedExamId}
                 onSelectExam={setSelectedExamId}
                 initialEditExamId={initialEditExamId}
@@ -1413,6 +1634,20 @@ const MainApp: React.FC = () => {
                 onResetDemoData={handleResetDemoData}
                 onLaunchOnboarding={() => setShowOnboarding(true)}
                 onDataMutated={() => refreshAllData(viewedSemester?.id ?? null)}
+                regulationProfiles={regulationProfiles}
+                onRefreshRegulations={async () => {
+                  const [regList, semList] = await Promise.all([
+                    api.regulations.list().catch(() => regulationProfiles),
+                    api.semesters.list().catch(() => semesters),
+                  ]);
+                  setRegulationProfiles(regList);
+                  setSemesters(semList);
+                }}
+                onNotify={(kind, title, msg) => {
+                  if (kind === 'success') success(title, msg);
+                  else if (kind === 'error') error(title, msg);
+                  else info(title, msg);
+                }}
               />
             )}
             </Suspense>
@@ -1453,6 +1688,15 @@ const MainApp: React.FC = () => {
         onCreateNote={handleCreateNote}
         onCreateSession={handleCreateSession}
         onCreateAttendance={handleRecordAttendance}
+        onCreateEvent={async (payload) => {
+          if (!viewedSemester?.id) return;
+          await api.calendar.createEvent({
+            semester_id: viewedSemester.id,
+            ...payload,
+          });
+          success('Event added', 'Your calendar event has been saved.');
+          await loadSemesterScopedData(viewedSemester.id);
+        }}
       />
 
       {/* Global Command Palette (Ctrl+K) */}

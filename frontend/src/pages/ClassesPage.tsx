@@ -1,8 +1,10 @@
 import React, { useMemo, useState, useEffect, useCallback } from 'react';
 import { ArrowLeft, ChevronLeft, ChevronRight, Clock, Copy, Eye, MapPin, Pencil, Plus, Trash2 } from 'lucide-react';
 import {
+  AcademicRegulationProfile,
   Assignment,
   AttendanceRecord,
+  AttendanceStatus,
   CalendarEventType,
   ClassSession,
   Exam,
@@ -35,8 +37,9 @@ import {
 } from '../components/ui';
 import { ConfirmModal } from '../components/ConfirmModal';
 import { PeriodScheduleEditor } from '../components/PeriodScheduleEditor';
+import { CalendarSection } from '../components/CalendarSection';
 
-export type ClassesTab = 'timetable' | 'calendar' | 'subjects';
+export type ClassesTab = 'timetable' | 'subjects' | 'attendance' | 'semesters' | 'calendar';
 
 interface ClassesPageProps {
   activeTab: ClassesTab;
@@ -74,6 +77,16 @@ interface ClassesPageProps {
   onDeleteSubject: (id: number) => Promise<void>;
   onRefreshData: () => Promise<void>;
   onOpenSourceRecord?: (item: UnifiedCalendarItem) => void;
+  onCreateAttendance?: (data: {
+    subject_id: number;
+    date: string;
+    status: AttendanceStatus;
+    session_name?: string;
+  }) => Promise<void>;
+  onUpdateAttendance?: (id: number, data: { status: AttendanceStatus }) => Promise<void>;
+  onDeleteAttendance?: (id: number) => Promise<void>;
+  onOpenAttendanceAnalytics?: () => void;
+  semestersContent?: React.ReactNode;
   onNotify: (kind: 'success' | 'error', title: string, msg?: string) => void;
 }
 
@@ -130,6 +143,11 @@ export const ClassesPage: React.FC<ClassesPageProps> = ({
   onDeleteSubject,
   onRefreshData,
   onOpenSourceRecord,
+  onCreateAttendance,
+  onUpdateAttendance,
+  onDeleteAttendance,
+  onOpenAttendanceAnalytics,
+  semestersContent,
   onNotify,
 }) => {
   const todayIso = toLocalIso(new Date());
@@ -713,10 +731,11 @@ export const ClassesPage: React.FC<ClassesPageProps> = ({
         <SegmentedTabs
           tabs={[
             { id: 'timetable', label: 'Timetable' },
-            { id: 'calendar', label: 'Calendar' },
             { id: 'subjects', label: 'Subjects' },
+            { id: 'attendance', label: 'Attendance Register' },
+            { id: 'semesters', label: 'Semesters' },
           ]}
-          activeId={activeTab}
+          activeId={activeTab === 'calendar' ? 'timetable' : activeTab}
           onChange={onChangeTab}
           ariaLabel="Classes tabs"
         />
@@ -1068,182 +1087,162 @@ export const ClassesPage: React.FC<ClassesPageProps> = ({
         </div>
       )}
 
-      {/* TAB 2: CALENDAR */}
+      {/* TAB 2: CALENDAR (legacy direct tab fallback) */}
       {activeTab === 'calendar' && (
-        <div className="grid grid-cols-1 lg:grid-cols-[1fr_320px] gap-5 items-start">
-          <Card>
-            <div className="flex flex-wrap items-center justify-between gap-3 mb-5">
-              <h2 className="font-display text-[20px] font-bold text-[var(--ink)]">
-                {calMonth.toLocaleDateString('en-US', { month: 'long', year: 'numeric' })}
-              </h2>
-              <div className="flex items-center gap-2">
-                <Button
-                  variant="secondary"
-                  size="compact"
-                  onClick={() => {
-                    const nowD = new Date();
-                    setCalMonth(new Date(nowD.getFullYear(), nowD.getMonth(), 1));
-                    setSelectedDayIso(todayIso);
-                  }}
-                >
-                  Today
-                </Button>
-                <button
-                  type="button"
-                  aria-label="Previous month"
-                  onClick={() =>
-                    setCalMonth(new Date(calMonth.getFullYear(), calMonth.getMonth() - 1, 1))
-                  }
-                  className="w-10 h-10 rounded-full border border-[var(--border)] hover:bg-[var(--surface-hover)] flex items-center justify-center text-[var(--ink)]"
-                >
-                  <ChevronLeft className="w-4 h-4" />
-                </button>
-                <button
-                  type="button"
-                  aria-label="Next month"
-                  onClick={() =>
-                    setCalMonth(new Date(calMonth.getFullYear(), calMonth.getMonth() + 1, 1))
-                  }
-                  className="w-10 h-10 rounded-full border border-[var(--border)] hover:bg-[var(--surface-hover)] flex items-center justify-center text-[var(--ink)]"
-                >
-                  <ChevronRight className="w-4 h-4" />
-                </button>
-              </div>
-            </div>
+        <div className="campus-tab-enter">
+          <CalendarSection
+            viewedSemester={viewedSemester}
+            isReadOnly={isReadOnly}
+            onRefreshData={onRefreshData}
+            onOpenSourceRecord={onOpenSourceRecord}
+            onNotify={onNotify}
+          />
+        </div>
+      )}
 
-            <div className="grid grid-cols-7 gap-1.5 text-center text-[12px] font-semibold uppercase tracking-[0.06em] text-[var(--muted)] mb-2">
-              {['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map((d) => (
-                <div key={d}>{d}</div>
-              ))}
-            </div>
-
-            <div className="grid grid-cols-7 gap-1.5">
-              {calendarDays.map((cell) => {
-                const itemsOnDay = (calendarFeed?.items || []).filter((it) => {
-                  const start = it.start_date || it.date;
-                  const end = it.end_date || start;
-                  return cell.iso >= start && cell.iso <= end;
-                });
-                const hasExam = itemsOnDay.some((i) => i.category === 'exam');
-                const hasAssign = itemsOnDay.some((i) => i.category === 'assignment');
-                const hasEvent = itemsOnDay.some(
-                  (i) => i.category !== 'exam' && i.category !== 'assignment'
-                );
-                const isSelected = cell.iso === selectedDayIso;
-                const isToday = cell.iso === todayIso;
-
-                return (
-                  <button
-                    key={cell.iso}
-                    type="button"
-                    onClick={() => setSelectedDayIso(cell.iso)}
-                    className={`min-h-[64px] p-2 rounded-[14px] flex flex-col items-center justify-between border transition-colors ${
-                      isSelected
-                        ? 'bg-[var(--primary-bg)] border-[var(--primary)] text-[var(--ink)]'
-                        : isToday
-                        ? 'bg-[var(--surface-soft)] border-[var(--border-strong)] text-[var(--ink)]'
-                        : 'border-transparent hover:bg-[var(--surface-soft)]'
-                    } ${!cell.inMonth ? 'opacity-40' : ''}`}
-                  >
-                    <span
-                      className={`text-[13px] font-semibold tabular-nums ${
-                        isToday ? 'text-[var(--primary)]' : 'text-[var(--ink)]'
-                      }`}
-                    >
-                      {cell.dayNum}
-                    </span>
-                    <div className="flex items-center gap-1 h-2">
-                      {hasEvent && (
-                        <span className="w-1.5 h-1.5 rounded-full bg-[var(--primary)]" aria-hidden="true" />
-                      )}
-                      {hasAssign && (
-                        <span className="w-1.5 h-1.5 rounded-full bg-[var(--saffron)]" aria-hidden="true" />
-                      )}
-                      {hasExam && (
-                        <span className="w-1.5 h-1.5 rounded-full bg-[var(--risk)]" aria-hidden="true" />
-                      )}
-                    </div>
-                  </button>
-                );
-              })}
-            </div>
-          </Card>
-
-          {/* Selected Day Agenda */}
+      {/* TAB: ATTENDANCE REGISTER */}
+      {activeTab === 'attendance' && (
+        <div className="space-y-5 campus-tab-enter">
           <Card
-            title={selectedDayIso === todayIso ? "Today's agenda" : `Agenda · ${selectedDayIso}`}
+            title="Attendance Register"
             headerRight={
-              !isReadOnly ? (
-                <button
-                  type="button"
-                  onClick={() => openCreateEvent(selectedDayIso)}
-                  className="text-[13px] font-semibold text-[var(--primary)] hover:underline"
-                >
-                  + Event
-                </button>
-              ) : null
+              <div className="flex items-center gap-2">
+                {onOpenAttendanceAnalytics && (
+                  <Button variant="secondary" size="compact" onClick={onOpenAttendanceAnalytics}>
+                    Analytics &amp; What-if
+                  </Button>
+                )}
+              </div>
             }
           >
-            {selectedDayItems.length === 0 ? (
-              <EmptyNotice message="Nothing scheduled for this day." />
+            {subjects.length === 0 ? (
+              <EmptyNotice message="Add subjects first to record attendance." />
             ) : (
-              <div className="space-y-2">
-                {selectedDayItems.map((ev) => (
-                  <div
-                    key={ev.uid}
-                    onContextMenu={(e) => {
+              <div className="space-y-4">
+                {!isReadOnly && onCreateAttendance && (
+                  <form
+                    onSubmit={async (e) => {
                       e.preventDefault();
-                      e.stopPropagation();
-                      setContextMenu({
-                        item: ev,
-                        x: Math.min(e.clientX, window.innerWidth - 220),
-                        y: Math.min(e.clientY, window.innerHeight - 210),
+                      const form = e.currentTarget;
+                      const data = new FormData(form);
+                      const subId = Number(data.get('subject_id'));
+                      const dateVal = String(data.get('date') || todayIso);
+                      const statusVal = String(data.get('status') || 'present') as AttendanceStatus;
+                      const sessionName = String(data.get('session_name') || 'Regular Class').trim();
+                      if (!subId) return;
+                      await onCreateAttendance({
+                        subject_id: subId,
+                        date: dateVal,
+                        status: statusVal,
+                        session_name: sessionName || 'Regular Class',
                       });
                     }}
-                    className="flex items-center gap-2"
+                    className="grid grid-cols-1 sm:grid-cols-4 gap-3 p-4 rounded-[16px] bg-[var(--surface-soft)] border border-[var(--border)]"
                   >
-                    <div className="flex-1 min-w-0">
-                      <ListRow
-                        title={ev.title}
-                        subjectLabel={
-                          ev.source === 'custom_event'
-                            ? ev.location || ev.category.replace(/_/g, ' ')
-                            : `${ev.source.replace(/_/g, ' ')} · linked record`
-                        }
-                        onClick={() => setDetailEventItem(ev)}
-                        rightText={ev.is_all_day ? 'All day' : ev.start_time || ev.category}
-                        rightVariant={
-                          ev.category === 'exam'
-                            ? 'risk'
-                            : ev.category === 'assignment'
-                            ? 'saffron'
-                            : 'primary'
-                        }
-                      />
-                    </div>
-                    {!isReadOnly && (ev.is_editable || ev.source === 'exam' || ev.source === 'assignment') && (
-                      <button
-                        type="button"
-                        aria-label={`Edit ${ev.title}`}
-                        title={`Edit ${ev.title}`}
-                        onClick={() => {
-                          if (ev.is_editable) {
-                            openEditEvent(ev);
-                          } else {
-                            onOpenSourceRecord?.(ev);
-                          }
-                        }}
-                        className="w-10 h-10 rounded-[12px] shrink-0 flex items-center justify-center bg-[var(--surface-soft)] hover:bg-[var(--surface-hover)] text-[var(--ink-2)] transition-colors"
-                      >
-                        <Pencil className="w-4 h-4" />
-                      </button>
-                    )}
+                    <select
+                      name="subject_id"
+                      aria-label="Subject"
+                      defaultValue={subjects[0]?.id}
+                      className="px-3 text-[13px] app-input"
+                    >
+                      {subjects.map((s) => (
+                        <option key={s.id} value={s.id}>
+                          {s.code} — {s.name}
+                        </option>
+                      ))}
+                    </select>
+                    <input
+                      type="date"
+                      name="date"
+                      aria-label="Attendance date"
+                      defaultValue={todayIso}
+                      className="px-3 text-[13px] app-input"
+                    />
+                    <select
+                      name="status"
+                      aria-label="Attendance status"
+                      defaultValue="present"
+                      className="px-3 text-[13px] app-input"
+                    >
+                      <option value="present">Present</option>
+                      <option value="absent">Absent</option>
+                      <option value="excused">Excused</option>
+                      <option value="cancelled">Cancelled</option>
+                    </select>
+                    <Button type="submit" size="compact">
+                      <Plus className="w-4 h-4" />
+                      <span>Log Session</span>
+                    </Button>
+                  </form>
+                )}
+
+                {attendanceRecords.length === 0 ? (
+                  <EmptyNotice message="No attendance sessions recorded for this semester yet." />
+                ) : (
+                  <div className="space-y-2">
+                    {attendanceRecords.slice(0, 40).map((rec) => {
+                      const sub = subjects.find((s) => s.id === rec.subject_id);
+                      const variant =
+                        rec.status === 'present'
+                          ? 'good'
+                          : rec.status === 'absent'
+                          ? 'risk'
+                          : rec.status === 'excused'
+                          ? 'warn'
+                          : 'neutral';
+                      return (
+                        <div
+                          key={rec.id}
+                          className="flex items-center justify-between gap-3 px-4 py-3 rounded-[14px] bg-[var(--surface-soft)] border border-[var(--border)]"
+                        >
+                          <div className="min-w-0">
+                            <div className="text-[14px] font-semibold text-[var(--ink)] truncate">
+                              {sub ? `${sub.code} — ${sub.name}` : rec.subject_name || 'Subject'}
+                            </div>
+                            <div className="text-[12px] text-[var(--muted)] tabular-nums">
+                              {rec.date} · {rec.session_name}
+                            </div>
+                          </div>
+                          <div className="flex items-center gap-2 shrink-0">
+                            <Chip variant={variant}>{rec.status}</Chip>
+                            {!isReadOnly && onUpdateAttendance && (
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  onUpdateAttendance(rec.id, {
+                                    status: rec.status === 'present' ? 'absent' : 'present',
+                                  })
+                                }
+                                className="px-2.5 py-1 rounded-full text-[12px] font-medium bg-[var(--surface)] border border-[var(--border)] hover:bg-[var(--surface-hover)] text-[var(--ink-2)]"
+                              >
+                                Toggle
+                              </button>
+                            )}
+                            {!isReadOnly && onDeleteAttendance && (
+                              <button
+                                type="button"
+                                aria-label={`Delete attendance record ${rec.date}`}
+                                onClick={() => onDeleteAttendance(rec.id)}
+                                className="p-2 rounded-full text-[var(--muted)] hover:text-[var(--risk)] hover:bg-[var(--risk-bg)] transition-colors"
+                              >
+                                <Trash2 className="w-4 h-4" />
+                              </button>
+                            )}
+                          </div>
+                        </div>
+                      );
+                    })}
                   </div>
-                ))}
+                )}
               </div>
             )}
           </Card>
         </div>
+      )}
+
+      {/* TAB: SEMESTERS */}
+      {activeTab === 'semesters' && (
+        <div className="campus-tab-enter">{semestersContent}</div>
       )}
 
       {/* TAB 3: SUBJECTS */}

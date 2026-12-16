@@ -2,6 +2,17 @@
 
 All notable changes to **CampusOS** are documented in this file.
 
+## [1.2.2] — Sidebar Redesign and Global UI Refinement (2026-12-16)
+
+### Added
+- **Sidebar v2 (280px Expanded / 72px Collapsed):** 4-category primary navigation (`Today`, `Classes`, `Work`, `Progress`), `Quick add` menu (`Task`, `Exam`, `Note`, `Event`) with full keyboard navigation, live dynamic badges (`Today` remaining classes, `Work` due items capped at `99+`, `Progress` attendance percentage with genuine `0%` support and unrounded threshold checks), single dynamic `Up Next` card (upcoming, ongoing, cancelled, and holiday states with minute-aligned countdown progress), `Settings` below the divider, and profile row.
+- **Collapse & Responsive Controls:** Permanently visible `>= 44px` collapse toggle (`Ctrl/Cmd + B`) with local persistence, responsive `< 1024px` collapsed default, `< 640px` accessible mobile drawer with focus trap, and non-clipped tooltips/menus.
+- **Application-Wide 600ms Page Transitions:** Reusable `PageTransition` (`campus-page-enter`: 600ms, 10px upward slide + fade, `cubic-bezier(0.22, 1, 0.36, 1)`) with stationary sidebar shell, rapid-navigation resilience, and `prefers-reduced-motion` / `[data-motion="reduced"]` support.
+
+### Changed
+- **Navigation Restructuring:** Promoted `Calendar` into `Work` (`Assignments`, `Exams`, `Notes`, `Calendar`), integrated `Attendance Register` and `Semesters` into `Classes`, and moved `Academic Rules` into `Settings`, while preserving all legacy routes and deep links.
+- **Global Design System & Micro-Interactions:** Unified light/dark sidebar and surface tokens, verified WCAG AA text contrast in both themes, and standardized micro-interaction timings (`100ms` button press, `150ms` tabs/dropdowns/hover, `180ms` dialogs, `200ms` collapse/toasts/theme, `220ms` drawers, `300ms` progress bars).
+
 ## [1.2.1] — Attendance & Security Patch (2026-12-15)
 
 ### Fixed

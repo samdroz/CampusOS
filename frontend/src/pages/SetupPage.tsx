@@ -33,6 +33,7 @@ export type SetupTab = 'semesters' | 'rules' | 'schedule';
 interface SetupPageProps {
   activeTab: SetupTab;
   onChangeTab: (tab: SetupTab) => void;
+  hideTopTabs?: boolean;
   semesters: Semester[];
   viewedSemester: Semester | null;
   subjects?: Subject[];
@@ -71,6 +72,7 @@ interface SetupPageProps {
 export const SetupPage: React.FC<SetupPageProps> = ({
   activeTab,
   onChangeTab,
+  hideTopTabs = false,
   semesters,
   viewedSemester,
   subjects = [],
@@ -168,17 +170,19 @@ export const SetupPage: React.FC<SetupPageProps> = ({
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <SegmentedTabs
-          tabs={[
-            { id: 'semesters', label: 'Semesters' },
-            { id: 'rules', label: 'Rules' },
-            { id: 'schedule', label: 'Timings & Milestones' },
-          ]}
-          activeId={activeTab}
-          onChange={onChangeTab}
-          ariaLabel="Setup tabs"
-        />
+      <div className={`flex flex-wrap items-center gap-3 ${hideTopTabs ? 'justify-end' : 'justify-between'}`}>
+        {!hideTopTabs && (
+          <SegmentedTabs
+            tabs={[
+              { id: 'semesters', label: 'Semesters' },
+              { id: 'rules', label: 'Rules' },
+              { id: 'schedule', label: 'Timings & Milestones' },
+            ]}
+            activeId={activeTab}
+            onChange={onChangeTab}
+            ariaLabel="Setup tabs"
+          />
+        )}
 
         {activeTab === 'semesters' && (
           <Button variant="primary" size="compact" onClick={openCreateSem}>

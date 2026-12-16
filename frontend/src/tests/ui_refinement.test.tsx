@@ -137,7 +137,7 @@ describe('Persistent Migration Welcome Banner Dismissal', () => {
 });
 
 describe('Sidebar Branding and Navigation', () => {
-  it('renders 5-category navigation and CampusOS brand', () => {
+  it('renders 4-category navigation, Settings below divider, and CampusOS brand', () => {
     render(
       <Sidebar
         currentSection="today"
@@ -153,7 +153,8 @@ describe('Sidebar Branding and Navigation', () => {
     expect(screen.getAllByText('Classes').length).toBeGreaterThan(0);
     expect(screen.getAllByText('Work').length).toBeGreaterThan(0);
     expect(screen.getAllByText('Progress').length).toBeGreaterThan(0);
-    expect(screen.getAllByText('Setup').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('Settings').length).toBeGreaterThan(0);
+    expect(screen.queryByText('Setup')).toBeNull();
   });
 });
 
@@ -211,10 +212,10 @@ describe('Sidebar Settings Highlighting & ProfileAvatar', () => {
 
     const todayBtns = screen.getAllByRole('button', { name: /Today/i });
     todayBtns.forEach((btn) => {
-      expect(btn.className).not.toContain('bg-[var(--primary)]');
+      expect(btn.getAttribute('aria-current')).toBeNull();
     });
-    const profileBtn = screen.getByTitle('Open profile & settings');
-    expect(profileBtn.className).toContain('bg-[var(--primary-bg)]');
+    const settingsBtn = screen.getByRole('button', { name: 'Settings' });
+    expect(settingsBtn.getAttribute('aria-current')).toBe('page');
   });
 
   it('renders ProfileAvatar for initials, builtin, and broken image fallback', () => {

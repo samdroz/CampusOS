@@ -43,15 +43,45 @@
     --r-pill: 999px;
     --shadow-pop: 0 12px 32px rgba(28, 27, 34, 0.14);
 
-    /* Motion System Tokens */
-    --dur-instant: 90ms;
-    --dur-micro: 135ms;
-    --dur-standard: 190ms;
-    --dur-drawer: 240ms;
-    --dur-progress: 360ms;
+    /* Motion System Tokens (v1.2.2) */
+    --dur-instant: 100ms;
+    --dur-micro: 150ms;
+    --dur-dialog: 180ms;
+    --dur-standard: 200ms;
+    --dur-drawer: 220ms;
+    --dur-progress: 300ms;
+    --dur-page: 600ms;
     --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
     --ease-in: cubic-bezier(0.4, 0, 1, 1);
     --ease-standard: cubic-bezier(0.2, 0, 0, 1);
+
+    /* Sidebar v2 Light Theme Tokens */
+    --sidebar-bg: #f6f7fb;
+    --sidebar-text: #1a1c2b;
+    --sidebar-text-muted: #5b6178;
+    --sidebar-text-soft: #3f4459;
+    --sidebar-accent: #5b5ff0;
+    --sidebar-on-accent: #ffffff;
+    --sidebar-on-accent-muted: rgba(255, 255, 255, 0.96);
+    --sidebar-surface: #ffffff;
+    --sidebar-surface-border: #e3e5ef;
+    --sidebar-hover: #eceef6;
+    --sidebar-divider: #e1e3ee;
+    --sidebar-track: #d9dcea;
+    --sidebar-logo-bg: #1a1c2b;
+    --sidebar-dashed-border: #aab0c8;
+    --sidebar-focus-ring: #3d41c9;
+    --sidebar-avatar-fallback-bg: #e1e4f5;
+    --badge-today-bg: #1a1c2b;
+    --badge-today-text: #e6e7ff;
+    --badge-work-bg: #fde4ea;
+    --badge-work-text: #9b1c3a;
+    --badge-att-good-bg: #dcf3e6;
+    --badge-att-good-text: #17603a;
+    --badge-att-warn-bg: #fbf0d2;
+    --badge-att-warn-text: #7a5a00;
+    --badge-att-low-bg: #fde4ea;
+    --badge-att-low-text: #9b1c3a;
 
     /* Backward-compatible semantic aliases */
     --bg-app: var(--bg);
@@ -114,6 +144,34 @@
     --note-blue: #232850;
     --note-green: #17302A;
     --shadow-pop: 0 12px 32px rgba(0, 0, 0, 0.45);
+
+    /* Sidebar v2 Dark Theme Tokens */
+    --sidebar-bg: #1b1e2a;
+    --sidebar-text: #f2f3f8;
+    --sidebar-text-muted: #a3a9bf;
+    --sidebar-text-soft: #c4c8dc;
+    --sidebar-accent: #8f93fb;
+    --sidebar-on-accent: #14162a;
+    --sidebar-on-accent-muted: rgba(20, 22, 42, 0.88);
+    --sidebar-surface: #242838;
+    --sidebar-surface-border: transparent;
+    --sidebar-hover: #262a3a;
+    --sidebar-divider: #2c3043;
+    --sidebar-track: #383d54;
+    --sidebar-logo-bg: #0f1118;
+    --sidebar-dashed-border: #4a4f68;
+    --sidebar-focus-ring: #c9cbff;
+    --sidebar-avatar-fallback-bg: #2d3350;
+    --badge-today-bg: #14162a;
+    --badge-today-text: #d6d8ff;
+    --badge-work-bg: #4a2a33;
+    --badge-work-text: #ffb4c2;
+    --badge-att-good-bg: #23352d;
+    --badge-att-good-text: #9be3bb;
+    --badge-att-warn-bg: #3d3320;
+    --badge-att-warn-text: #f2d38a;
+    --badge-att-low-bg: #4a2a33;
+    --badge-att-low-text: #ffb4c2;
   }
 
   body {
@@ -301,7 +359,7 @@ textarea:focus-visible {
 }
 
 .animate-modal-in {
-  animation: modalScaleIn var(--dur-standard) var(--ease-out) forwards;
+  animation: modalScaleIn var(--dur-dialog) var(--ease-out) forwards;
 }
 
 .animate-modal-out {
@@ -310,6 +368,67 @@ textarea:focus-visible {
 
 .animate-list-in {
   animation: listItemEnter var(--dur-micro) var(--ease-out) both;
+}
+
+@keyframes campus-page-enter {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.campus-page-enter {
+  animation: campus-page-enter
+    600ms
+    cubic-bezier(0.22, 1, 0.36, 1)
+    both;
+}
+
+@keyframes campus-tab-enter {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.campus-tab-enter {
+  animation: campus-tab-enter 150ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes campus-dropdown-enter {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.campus-dropdown-enter {
+  animation: campus-dropdown-enter 150ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes campus-toast-enter {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.campus-toast-enter {
+  animation: campus-toast-enter 200ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 @keyframes nav-page-exit {
@@ -340,6 +459,10 @@ textarea:focus-visible {
 [data-motion="reduced"] .animate-list-in,
 [data-motion="reduced"] .animate-nav-exit,
 [data-motion="reduced"] .animate-nav-enter,
+[data-motion="reduced"] .campus-page-enter,
+[data-motion="reduced"] .campus-tab-enter,
+[data-motion="reduced"] .campus-dropdown-enter,
+[data-motion="reduced"] .campus-toast-enter,
 [data-motion="reduced"] .app-skeleton {
   animation: none !important;
 }
@@ -362,6 +485,10 @@ textarea:focus-visible {
   :root:not([data-motion="full"]) .animate-list-in,
   :root:not([data-motion="full"]) .animate-nav-exit,
   :root:not([data-motion="full"]) .animate-nav-enter,
+  :root:not([data-motion="full"]) .campus-page-enter,
+  :root:not([data-motion="full"]) .campus-tab-enter,
+  :root:not([data-motion="full"]) .campus-dropdown-enter,
+  :root:not([data-motion="full"]) .campus-toast-enter,
   :root:not([data-motion="full"]) .app-skeleton {
     animation: none !important;
   }

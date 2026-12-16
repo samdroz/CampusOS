@@ -7,18 +7,18 @@
   </p>
 
   <p>
-    <a href="https://github.com/samdroz/CampusOS/releases/tag/v1.2.0"><img src="https://img.shields.io/badge/release-v1.2.0-2F3A8F?style=flat-square" alt="Release v1.2.0" /></a>
+    <a href="https://github.com/samdroz/CampusOS/releases/tag/v1.2.2"><img src="https://img.shields.io/badge/release-v1.2.2-5b5ff0?style=flat-square" alt="Release v1.2.2" /></a>
     <img src="https://img.shields.io/badge/platform-Windows%2010%20%7C%2011-0f172a?style=flat-square" alt="Windows 10 and 11" />
     <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-2E7D5B?style=flat-square" alt="MIT License" /></a>
     <a href="https://github.com/samdroz/CampusOS/actions/workflows/release.yml"><img src="https://github.com/samdroz/CampusOS/actions/workflows/release.yml/badge.svg" alt="Build and Release CI" /></a>
   </p>
 
   <p>
-    <a href="https://github.com/samdroz/CampusOS/releases/download/v1.2.0/CampusOS_1.2.0_Setup.exe"><strong>Download CampusOS v1.2.0 for Windows</strong></a>
+    <a href="https://github.com/samdroz/CampusOS/releases/download/v1.2.2/CampusOS_1.2.2_Setup.exe"><strong>Download CampusOS v1.2.2 for Windows</strong></a>
     &nbsp;·&nbsp;
     <a href="RELEASE_NOTES.md">Release Notes</a>
     &nbsp;·&nbsp;
-    <a href="https://github.com/samdroz/CampusOS/releases/download/v1.2.0/CampusOS_1.2.0_Setup.exe.sha256">SHA-256 Checksum</a>
+    <a href="https://github.com/samdroz/CampusOS/releases/download/v1.2.2/CampusOS_1.2.2_Setup.exe.sha256">SHA-256 Checksum</a>
   </p>
   <p><sub>Windows 10 &amp; 11 (64-bit) · Free &amp; Open Source · No Account Required · 100% Offline</sub></p>
 </div>
@@ -26,14 +26,14 @@
 <br />
 
 <p align="center">
-  <img src="docs/screenshots/dashboard-light.png" alt="CampusOS v1.2.0 Today Dashboard (Light Theme)" width="100%" />
+  <img src="docs/screenshots/dashboard-light.png" alt="CampusOS v1.2.2 Today Dashboard (Light Theme)" width="100%" />
 </p>
 
 ## Why CampusOS
 
 CampusOS replaces scattered spreadsheets, notes, and single-term trackers with one cohesive desktop application that stays on your computer.
 
-- **Simplified 5-Category Workspace:** Navigate effortlessly across **Today**, **Classes**, **Work**, **Progress**, and **Setup**, with a responsive desktop sidebar, tablet icon rail, mobile bottom bar, and `Ctrl+K` Command Palette.
+- **Redesigned 4-Category Workspace & Collapsible Sidebar:** Navigate effortlessly across **Today**, **Classes**, **Work**, and **Progress** (with **Settings** anchored below the divider), featuring a 280px/72px collapsible sidebar (`Ctrl+B`), keyboard-accessible **Quick add** menu, live dynamic academic badges, single **Up Next** class countdown card, responsive mobile drawer, `Ctrl+K` Command Palette, and 600ms fade-and-rise page transitions.
 - **Fully Customisable Period Schedules:** Add, remove, rename, reorder, duplicate, or generate periods and breaks with a Quick Schedule Builder, semester-specific schedules, day-specific overrides (e.g., shorter Saturdays), non-teaching days, and protected timetable slot reassignment.
 - **Customisable Internal Assessment System:** Define custom assessment components (e.g., 3 internal exams without assignments, labs with practical + viva, or quizzes with different max marks) at Semester Default, Subject Category, or Individual Subject scope—with Sum, Normalised Average, Weighted Average, Best N, Highest Score, and Manual Final Marks modes.
 - **Multi-Semester Lifecycle & Academic Rules:** Manage active, planned, and archived semesters; configure institution-independent grading scales, fractional credits, repeated-attempt policies, and what-if GPA/CGPA simulations.

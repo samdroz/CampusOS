@@ -1,2 +1,2 @@
-# Auto-generated during desktop build
-__version__ = '1.2.1'
+﻿# Auto-generated during desktop build
+__version__ = '1.2.2'

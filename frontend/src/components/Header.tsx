@@ -14,7 +14,7 @@ import {
 } from 'lucide-react';
 import { Assignment, Exam, Semester, SubjectAttendanceStats } from '../types';
 
-export type QuickAddKind = 'assignment' | 'attendance' | 'note' | 'exam' | 'session' | 'subject';
+export type QuickAddKind = 'assignment' | 'attendance' | 'note' | 'exam' | 'session' | 'subject' | 'event';
 
 interface HeaderProps {
   eyebrow: string;
@@ -100,7 +100,7 @@ export const Header: React.FC<HeaderProps> = ({
     ];
 
   return (
-    <header className="pt-6 sm:pt-8 px-5 sm:px-8 lg:px-10 w-full flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+    <header className="pt-16 sm:pt-8 px-5 sm:px-8 lg:px-10 w-full flex flex-col sm:flex-row sm:items-end justify-between gap-4">
       {/* Left: Date/Breadcrumb + h1 + Semester Chip */}
       <div className="min-w-0">
         <div className="flex flex-wrap items-center gap-2.5 mb-1.5">

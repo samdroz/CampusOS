@@ -17,6 +17,7 @@ import {
   X,
 } from 'lucide-react';
 import {
+  AcademicRegulationProfile,
   BackupConfig,
   BackupHistoryEntry,
   MotionPreference,
@@ -25,6 +26,7 @@ import {
   SettingsMap,
   StudentProfile,
 } from '../types';
+import { AcademicRulesPage } from './AcademicRulesPage';
 import { api } from '../api/client';
 import { useToast } from '../components/Toast';
 import { ConfirmModal } from '../components/ConfirmModal';
@@ -55,6 +57,9 @@ interface SettingsPageProps {
   onResetDemoData: () => Promise<void>;
   onLaunchOnboarding?: () => void;
   onDataMutated?: () => Promise<void>;
+  regulationProfiles?: AcademicRegulationProfile[];
+  onRefreshRegulations?: () => Promise<void>;
+  onNotify?: (type: 'success' | 'error' | 'info', title: string, message?: string) => void;
 }
 
 const ThemePreviewCard: React.FC<{
@@ -159,6 +164,9 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
   onResetDemoData,
   onLaunchOnboarding,
   onDataMutated,
+  regulationProfiles = [],
+  onRefreshRegulations,
+  onNotify,
 }) => {
   const { success, error } = useToast();
   const [localSection, setLocalSection] = useState<SettingsSection>(activeSection || 'profile');
@@ -407,6 +415,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
           tabs={[
             { id: 'profile', label: 'Profile' },
             { id: 'appearance', label: 'Appearance' },
+            { id: 'rules', label: 'Academic Rules' },
             { id: 'preferences', label: 'Preferences' },
             { id: 'backup', label: 'Backup & Recovery' },
             { id: 'about', label: 'About CampusOS' },
@@ -1203,6 +1212,25 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
             </div>
           )}
 
+          {/* SECTION: ACADEMIC RULES */}
+          {currentSection === 'rules' && (
+            <div className="campus-tab-enter">
+              <AcademicRulesPage
+                profiles={regulationProfiles}
+                loading={false}
+                onRefresh={onRefreshRegulations || (async () => {})}
+                onNotify={
+                  onNotify ||
+                  ((kind, title, msg) => {
+                    if (kind === 'success') success(title, msg);
+                    else if (kind === 'error') error(title, msg);
+                    else success(title, msg);
+                  })
+                }
+              />
+            </div>
+          )}
+
           {/* SECTION 5: ABOUT CAMPUSOS */}
           {currentSection === 'about' && (
             <div className="space-y-4">
@@ -1218,7 +1246,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                     </div>
                   </div>
                   <span className="text-xs font-mono px-2.5 py-0.5 rounded-full bg-accent-subtle text-accent-text border border-accent/20">
-                    v1.2.0
+                    v1.2.2
                   </span>
                 </div>
 

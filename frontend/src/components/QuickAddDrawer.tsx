@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { AttendanceStatus, Priority, Subject } from '../types';
+import { AttendanceStatus, CalendarEventType, Priority, Subject } from '../types';
 import { Button, DatePicker, Drawer, TimePicker } from './ui';
 import { QuickAddKind } from './Header';
 import { getLocalIsoDate } from '../utils/date';
@@ -14,6 +14,7 @@ interface QuickAddDrawerProps {
   onCreateNote: (data: any) => Promise<void>;
   onCreateSession: (data: any) => Promise<void>;
   onCreateAttendance: (data: any) => Promise<void>;
+  onCreateEvent?: (data: any) => Promise<void>;
 }
 
 export const QuickAddDrawer: React.FC<QuickAddDrawerProps> = ({
@@ -26,6 +27,7 @@ export const QuickAddDrawer: React.FC<QuickAddDrawerProps> = ({
   onCreateNote,
   onCreateSession,
   onCreateAttendance,
+  onCreateEvent,
 }) => {
   const [title, setTitle] = useState('');
   const [code, setCode] = useState('');
@@ -39,6 +41,7 @@ export const QuickAddDrawer: React.FC<QuickAddDrawerProps> = ({
   const [attStatus, setAttStatus] = useState<AttendanceStatus>('present');
   const [sessionName, setSessionName] = useState('Regular Class');
   const [noteContent, setNoteContent] = useState('');
+  const [eventType, setEventType] = useState<CalendarEventType>('personal');
   const [formError, setFormError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
@@ -53,6 +56,7 @@ export const QuickAddDrawer: React.FC<QuickAddDrawerProps> = ({
     setRoom('');
     setSessionName('Regular Class');
     setNoteContent('');
+    setEventType('personal');
     setFormError(null);
   }, [kind, subjects]);
 
@@ -65,6 +69,7 @@ export const QuickAddDrawer: React.FC<QuickAddDrawerProps> = ({
     exam: 'Schedule exam',
     session: 'Add class slot',
     subject: 'Add subject',
+    event: 'Add calendar event',
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -89,6 +94,14 @@ export const QuickAddDrawer: React.FC<QuickAddDrawerProps> = ({
           date,
           status: attStatus,
           session_name: sessionName.trim() || 'Regular Class',
+        });
+      } else if (kind === 'event' && onCreateEvent) {
+        await onCreateEvent({
+          title: title.trim(),
+          event_type: eventType,
+          event_date: date,
+          subject_id: subjectId || undefined,
+          is_all_day: true,
         });
       }
       onClose();
@@ -160,13 +173,13 @@ export const QuickAddDrawer: React.FC<QuickAddDrawerProps> = ({
             <label className="block text-[13px] font-semibold text-[var(--ink-2)] mb-1.5">
               Subject
             </label>
-            <select
-              required={kind !== 'note'}
+              <select
+              required={kind !== 'note' && kind !== 'event'}
               value={subjectId}
               onChange={(e) => setSubjectId(Number(e.target.value))}
               className="w-full px-3.5 text-[14px] app-input"
             >
-              {kind === 'note' && <option value={0}>General</option>}
+              {(kind === 'note' || kind === 'event') && <option value={0}>General</option>}
               {subjects.map((s) => (
                 <option key={s.id} value={s.id}>
                   {s.code} — {s.name}
@@ -176,7 +189,7 @@ export const QuickAddDrawer: React.FC<QuickAddDrawerProps> = ({
           </div>
         )}
 
-        {(kind === 'assignment' || kind === 'exam' || kind === 'attendance') && (
+        {(kind === 'assignment' || kind === 'exam' || kind === 'attendance' || kind === 'event') && (
           <div>
             <label className="block text-[13px] font-semibold text-[var(--ink-2)] mb-1.5">
               Date
@@ -187,6 +200,24 @@ export const QuickAddDrawer: React.FC<QuickAddDrawerProps> = ({
               ariaLabel="Date"
               required
             />
+          </div>
+        )}
+
+        {kind === 'event' && (
+          <div>
+            <label className="block text-[13px] font-semibold text-[var(--ink-2)] mb-1.5">
+              Event type
+            </label>
+            <select
+              value={eventType}
+              onChange={(e) => setEventType(e.target.value as CalendarEventType)}
+              className="w-full px-3.5 text-[14px] app-input"
+            >
+              <option value="personal">Personal event</option>
+              <option value="holiday">Holiday</option>
+              <option value="milestone">Milestone</option>
+              <option value="cancelled_session">Cancelled class</option>
+            </select>
           </div>
         )}
 
