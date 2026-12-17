@@ -56,6 +56,30 @@ class SemesterCreate(SemesterBase):
     copy_from_semester_id: Optional[int] = None
     copy_subject_ids: Optional[List[int]] = None
     copy_timetable: bool = False
+    copy_assessments: bool = True
+
+
+class SemesterRolloverSubjectPreview(BaseModel):
+    id: int
+    name: str
+    code: str
+    credits: float
+    category: str
+    subject_type: str = "theory"
+
+
+class SemesterRolloverPreviewOut(BaseModel):
+    source_semester_id: int
+    source_semester_name: str
+    regulation_version_id: Optional[int] = None
+    regulation_profile_name: Optional[str] = None
+    regulation_version_label: Optional[str] = None
+    subjects: List[SemesterRolloverSubjectPreview] = Field(default_factory=list)
+    subjects_count: int = 0
+    timetable_sessions_count: int = 0
+    period_timings_count: int = 0
+    assessment_schemes_count: int = 0
+    subject_specific_schemes_count: int = 0
 
 
 class SemesterUpdate(BaseModel):

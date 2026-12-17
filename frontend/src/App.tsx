@@ -215,16 +215,29 @@ const MainApp: React.FC = () => {
       target === 'attendance' ||
       target === 'internal-marks' ||
       target === 'marks' ||
+      target === 'grades' ||
       target === 'performance' ||
       target === 'analytics' ||
       target === 'trends'
     ) {
       setCurrentPage('progress');
-      if (subTab === 'attendance' || subTab === 'marks' || subTab === 'trends') setProgressTab(subTab);
+      if (subTab === 'attendance' || subTab === 'marks' || subTab === 'grades' || subTab === 'trends') setProgressTab(subTab);
       else if (target === 'attendance') setProgressTab('attendance');
       else if (target === 'internal-marks' || target === 'marks') setProgressTab('marks');
-      else if (target === 'performance' || target === 'analytics' || target === 'trends') setProgressTab('trends');
-    } else if (target === 'setup' || target === 'regulations' || target === 'rules') {
+      else if (target === 'grades' || target === 'performance') setProgressTab('grades');
+      else if (target === 'analytics' || target === 'trends') setProgressTab('trends');
+    } else if (target === 'setup') {
+      if (subTab === 'semesters') {
+        setClassesTab('semesters');
+        setCurrentPage('classes');
+      } else if (subTab === 'schedule') {
+        setClassesTab('timetable');
+        setCurrentPage('classes');
+      } else {
+        setSettingsSection('rules');
+        setCurrentPage('settings');
+      }
+    } else if (target === 'regulations' || target === 'rules') {
       setSettingsSection('rules');
       setCurrentPage('settings');
     } else if (
@@ -266,9 +279,6 @@ const MainApp: React.FC = () => {
   const [regulationProfiles, setRegulationProfiles] = useState<AcademicRegulationProfile[]>([]);
   const [viewedSemesterId, setViewedSemesterId] = useState<number | null>(null);
   const viewedSemesterIdRef = useRef<number | null>(null);
-  useEffect(() => {
-    viewedSemesterIdRef.current = viewedSemesterId;
-  }, [viewedSemesterId]);
 
   const activeSemester = semesters.find((s) => s.is_current) ?? null;
   const viewedSemester =
@@ -287,6 +297,7 @@ const MainApp: React.FC = () => {
   const [performanceSummary, setPerformanceSummary] = useState<SemesterPerformanceSummary | null>(null);
   const [academicRecord, setAcademicRecord] = useState<SemesterAcademicRecord | null>(null);
   const [subjectResults, setSubjectResults] = useState<SubjectResult[]>([]);
+  const [gradesLoad, setGradesLoad] = useState<{ semesterId: number | null; ready: boolean } | null>(null);
   const [internalAssessments, setInternalAssessments] = useState<InternalAssessment[]>([]);
   const [internalBreakdowns, setInternalBreakdowns] = useState<SubjectInternalBreakdown[]>([]);
   const [assessmentBundle, setAssessmentBundle] = useState<AssessmentSchemeBundle>({
@@ -497,9 +508,9 @@ const MainApp: React.FC = () => {
         targetSemesterId !== null
           ? api.performance.listResults({ semester_id: targetSemesterId }, reqInit).catch((e) => {
               if (isAbortError(e)) throw e;
-              return [];
+              return null;
             })
-          : Promise.resolve([] as SubjectResult[]),
+          : Promise.resolve(null),
         targetSemesterId !== null
           ? api.performance.listAssessments({ semester_id: targetSemesterId }, reqInit).catch((e) => {
               if (isAbortError(e)) throw e;
@@ -565,6 +576,7 @@ const MainApp: React.FC = () => {
       setPerformanceSummary(perfSumm);
       setAcademicRecord(acadRec);
       setSubjectResults(resList || []);
+      setGradesLoad({ semesterId: targetSemesterId, ready: acadRec !== null && resList !== null && subjList !== null });
       setInternalAssessments(assessList || []);
       setInternalBreakdowns(bkList || []);
       setRiskOverview(riskResp);
@@ -583,6 +595,7 @@ const MainApp: React.FC = () => {
       if (isAbortError(err)) return;
       if (gen === fetchGenRef.current) {
         setDataError(err?.message || 'Failed to load semester records.');
+        setGradesLoad({ semesterId: targetSemesterId, ready: false });
       }
     }
   }, []);
@@ -666,6 +679,7 @@ const MainApp: React.FC = () => {
           : activeFromList?.id ?? semList[0]?.id ?? null;
 
         if (targetId !== viewedSemesterIdRef.current) {
+          viewedSemesterIdRef.current = targetId;
           setViewedSemesterId(targetId);
         }
 
@@ -694,6 +708,7 @@ const MainApp: React.FC = () => {
   // Switch viewed semester without mutating activeSemester
   const handleSelectViewedSemester = useCallback(
     async (semesterId: number) => {
+      viewedSemesterIdRef.current = semesterId;
       setViewedSemesterId(semesterId);
       await loadSemesterScopedData(semesterId);
     },
@@ -1182,7 +1197,7 @@ const MainApp: React.FC = () => {
             semesters={semesters}
             viewedSemester={viewedSemester}
             onSelectSemester={handleSelectViewedSemester}
-            onManageSemesters={() => navigateToPage('setup', 'semesters')}
+            onManageSemesters={() => navigateToPage('classes', 'semesters')}
             isReadOnly={isViewedReadOnly}
             onNavigateTab={(sec, tab) => navigateToPage(sec, tab)}
           />
@@ -1523,15 +1538,22 @@ const MainApp: React.FC = () => {
                 performanceSummary={performanceSummary}
                 academicRecord={academicRecord}
                 subjectResults={subjectResults}
+                gradesStatus={gradesLoad && gradesLoad.semesterId === viewedSemester?.id
+                  ? gradesLoad.ready ? 'ready' : 'error'
+                  : 'loading'}
                 isReadOnly={isViewedReadOnly}
                 onNavigateToday={() => navigateToPage('today')}
                 onCreateAttendance={handleRecordAttendance}
                 onUpdateAttendance={handleUpdateAttendance}
                 onDeleteAttendance={handleDeleteAttendance}
-                onRefreshData={() => loadSemesterScopedData(viewedSemester?.id ?? null)}
+                onRefreshData={async () => {
+                  const semesterId = viewedSemester?.id ?? null;
+                  if (viewedSemesterIdRef.current === semesterId) await loadSemesterScopedData(semesterId);
+                }}
                 onNotify={(kind, title, msg) => {
                   if (kind === 'success') success(title, msg);
-                  else error(title, msg);
+                  else if (kind === 'error') error(title, msg);
+                  else info(title, msg);
                 }}
               />
             )}

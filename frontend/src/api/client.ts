@@ -1,6 +1,7 @@
 import {
   Semester,
   SemesterCreatePayload,
+  SemesterRolloverPreview,
   SemesterUpdatePayload,
   Subject,
   ClassSession,
@@ -34,6 +35,7 @@ import {
   GpaPreviewResult,
   SemesterAcademicRecord,
   SubjectResult,
+  BulkSubjectResultItem,
   InternalAssessment,
   SubjectInternalBreakdown,
   SemesterPerformanceSummary,
@@ -159,6 +161,8 @@ export const api = {
     list: (options?: RequestInit) => request<Semester[]>('/semesters', options),
     active: (options?: RequestInit) => request<Semester>('/semesters/active', options),
     get: (id: number, options?: RequestInit) => request<Semester>(`/semesters/${id}`, options),
+    rolloverPreview: (id: number, options?: RequestInit) =>
+      request<SemesterRolloverPreview>(`/semesters/${id}/rollover-preview`, options),
     create: (data: SemesterCreatePayload) =>
       request<Semester>('/semesters', {
         method: 'POST',
@@ -305,6 +309,11 @@ export const api = {
       request<SemesterAcademicRecord>(`/performance/semesters/${semesterId}/record`, {
         method: 'PUT',
         body: JSON.stringify(data),
+      }),
+    bulkSaveResults: (semesterId: number, items: BulkSubjectResultItem[]) =>
+      request<SubjectResult[]>(`/performance/semesters/${semesterId}/results/bulk`, {
+        method: 'POST',
+        body: JSON.stringify({ items }),
       }),
     listResults: (params?: { semester_id?: number | null; subject_id?: number }, options?: RequestInit) =>
       request<SubjectResult[]>(

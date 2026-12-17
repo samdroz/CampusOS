@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   Award,
   Plus,
@@ -11,10 +12,12 @@ import {
   ChevronRight,
   Lock,
   History,
-  X,
+  Table2,
 } from 'lucide-react';
 import {
   AttemptType,
+  BulkOutcomeChoice,
+  BulkSubjectResultItem,
   GpaTargetSimulatorResult,
   ResultStatus,
   Semester,
@@ -27,6 +30,7 @@ import { api } from '../api/client';
 import { EmptyState } from '../components/EmptyState';
 import { ConfirmModal } from '../components/ConfirmModal';
 import { AcademicLoader } from '../components/AcademicLoader';
+import { Drawer } from '../components/ui';
 
 interface PerformancePageProps {
   semester: Semester | null;
@@ -83,9 +87,7 @@ export const PerformancePage: React.FC<PerformancePageProps> = ({
   const [resSubjectId, setResSubjectId] = useState<number>(subjects[0]?.id || 0);
   const [resAttemptType, setResAttemptType] = useState<AttemptType>('regular');
   const [resLinkedPrevId, setResLinkedPrevId] = useState<string>('');
-  const [resCanonicalKey, setResCanonicalKey] = useState('');
   const [resCredits, setResCredits] = useState('3');
-  const [resExamDate, setResExamDate] = useState('');
   const [resIntObt, setResIntObt] = useState('');
   const [resIntMax, setResIntMax] = useState('');
   const [resExtObt, setResExtObt] = useState('');
@@ -97,12 +99,239 @@ export const PerformancePage: React.FC<PerformancePageProps> = ({
   const [resIsPassed, setResIsPassed] = useState<string>('true');
   const [resIsAbsent, setResIsAbsent] = useState(false);
   const [resIsOfficial, setResIsOfficial] = useState(false);
-  const [resNotes, setResNotes] = useState('');
   const [resError, setResError] = useState('');
   const [savingResult, setSavingResult] = useState(false);
 
   // Delete confirm
   const [deleteTarget, setDeleteTarget] = useState<SubjectResult | null>(null);
+
+  // Bulk grade entry drawer
+  interface BulkGradeRow {
+    subjectId: number;
+    code: string;
+    name: string;
+    attempts: SubjectResult[];
+    selectedResultId: number | 'new';
+    initialGradeLetter: string;
+    initialGradePoint: string;
+    initialOutcome: BulkOutcomeChoice;
+    gradeLetter: string;
+    gradePoint: string;
+    outcome: BulkOutcomeChoice;
+    outcomeExplicitlyChanged: boolean;
+    markedClear: boolean;
+    rowError: string | null;
+  }
+  const [isBulkOpen, setIsBulkOpen] = useState(false);
+  const [bulkRows, setBulkRows] = useState<BulkGradeRow[]>([]);
+  const [bulkError, setBulkError] = useState('');
+  const [savingBulk, setSavingBulk] = useState(false);
+
+  const formatOutcomeLabel = (choice: BulkOutcomeChoice): string =>
+    choice === 'passed' ? 'Passed' : choice === 'failed' ? 'Failed' : 'Unconfirmed';
+
+  const resolveRuleOutcomeForRow = (
+    gradeLetter: string,
+    gradePoint: string
+  ): boolean | null => {
+    const mappings = summary?.grade_mappings ?? [];
+    if (mappings.length === 0) return null;
+    const cleanLetter = gradeLetter.trim().toUpperCase();
+    if (cleanLetter) {
+      const matched = mappings.find((m) => m.letter.toUpperCase() === cleanLetter);
+      return matched ? Boolean(matched.is_passing) : null;
+    }
+    const cleanPt = gradePoint.trim();
+    if (cleanPt !== '') {
+      const pt = Number(cleanPt);
+      if (Number.isFinite(pt)) {
+        const ptMatches = mappings.filter((m) => Math.abs(m.grade_point - pt) <= 1e-6);
+        if (ptMatches.length > 0) {
+          const flags = new Set(ptMatches.map((m) => Boolean(m.is_passing)));
+          if (flags.size === 1) return flags.values().next().value ?? null;
+        }
+      }
+    }
+    return null;
+  };
+
+  const deriveInitialOutcome = (target?: SubjectResult): BulkOutcomeChoice => {
+    if (!target) return 'unconfirmed';
+    if (target.is_passed === true || target.result_status === 'passed') return 'passed';
+    if (target.is_passed === false || target.result_status === 'failed') return 'failed';
+    return 'unconfirmed';
+  };
+
+  const buildBulkRow = (
+    subject: Subject,
+    attempts: SubjectResult[],
+    selectedResultId: number | 'new'
+  ): BulkGradeRow => {
+    const target =
+      selectedResultId === 'new'
+        ? undefined
+        : attempts.find((a) => a.id === selectedResultId);
+    const letter = target?.grade_letter ?? '';
+    const point =
+      target?.grade_point !== null && target?.grade_point !== undefined
+        ? String(target.grade_point)
+        : '';
+    const initialOutcome = deriveInitialOutcome(target);
+    return {
+      subjectId: subject.id,
+      code: subject.code,
+      name: subject.name,
+      attempts,
+      selectedResultId,
+      initialGradeLetter: letter,
+      initialGradePoint: point,
+      initialOutcome,
+      gradeLetter: letter,
+      gradePoint: point,
+      outcome: initialOutcome,
+      outcomeExplicitlyChanged: false,
+      markedClear: false,
+      rowError: null,
+    };
+  };
+
+  const isBulkRowDirty = (row: BulkGradeRow): boolean =>
+    row.markedClear ||
+    row.gradeLetter.trim() !== row.initialGradeLetter ||
+    row.gradePoint.trim() !== row.initialGradePoint ||
+    row.outcomeExplicitlyChanged;
+
+  const hasOutcomeConflict = (row: BulkGradeRow): boolean => {
+    if (row.markedClear) return false;
+    const ruleOutcome = resolveRuleOutcomeForRow(row.gradeLetter, row.gradePoint);
+    if (ruleOutcome === null) return false;
+    const effectiveOutcome = row.outcomeExplicitlyChanged ? row.outcome : row.initialOutcome;
+    if (effectiveOutcome === 'unconfirmed') return false;
+    return (effectiveOutcome === 'passed' && !ruleOutcome) || (effectiveOutcome === 'failed' && ruleOutcome);
+  };
+
+  const openBulkModal = () => {
+    const nextRows = subjects.map((sub) => {
+      const subAttempts = results
+        .filter((r) => r.subject_id === sub.id)
+        .sort((a, b) => a.attempt_number - b.attempt_number);
+      const defaultAttempt =
+        [...subAttempts].reverse().find((a) => a.is_official) ??
+        subAttempts[subAttempts.length - 1];
+      return buildBulkRow(sub, subAttempts, defaultAttempt ? defaultAttempt.id : 'new');
+    });
+    setBulkRows(nextRows);
+    setBulkError('');
+    setIsBulkOpen(true);
+  };
+
+  const handleBulkSave = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!semester || isReadOnly) return;
+
+    const dirtyRows = bulkRows.filter(isBulkRowDirty);
+    if (dirtyRows.length === 0) {
+      setBulkError('No changes to save.');
+      return;
+    }
+
+    let hasErrors = false;
+    const validatedRows = bulkRows.map((row) => {
+      if (!isBulkRowDirty(row)) return { ...row, rowError: null };
+      if (row.markedClear) {
+        if (row.selectedResultId === 'new') {
+          hasErrors = true;
+          return { ...row, rowError: 'Cannot clear an unrecorded attempt.' };
+        }
+        return { ...row, rowError: null };
+      }
+
+      const letter = row.gradeLetter.trim();
+      const pointStr = row.gradePoint.trim();
+      if (pointStr !== '') {
+        const parsed = Number(pointStr);
+        if (!Number.isFinite(parsed) || parsed < 0 || parsed > 1000) {
+          hasErrors = true;
+          return { ...row, rowError: 'Grade points must be a number between 0 and 1000.' };
+        }
+      }
+      if (letter === '' && pointStr === '') {
+        hasErrors = true;
+        return {
+          ...row,
+          rowError: 'Enter a grade letter or grade points, or click Clear to remove the recorded grade.',
+        };
+      }
+      if (hasOutcomeConflict(row)) {
+        hasErrors = true;
+        return {
+          ...row,
+          rowError: 'Existing outcome conflicts with new grade under configured rules. Select Passed or Failed to resolve.',
+        };
+      }
+      return { ...row, rowError: null };
+    });
+
+    setBulkRows(validatedRows);
+    if (hasErrors) {
+      setBulkError('Fix the highlighted row errors before saving.');
+      return;
+    }
+
+    const items: BulkSubjectResultItem[] = dirtyRows.map((row) => {
+      if (row.markedClear) {
+        return {
+          subject_id: row.subjectId,
+          action: 'clear',
+          result_id: row.selectedResultId === 'new' ? null : row.selectedResultId,
+        };
+      }
+      const pointStr = row.gradePoint.trim();
+      const ruleOutcome = resolveRuleOutcomeForRow(row.gradeLetter, row.gradePoint);
+      const shouldSendOutcome =
+        row.outcomeExplicitlyChanged ||
+        (row.selectedResultId === 'new' && ruleOutcome === null && row.outcome !== 'unconfirmed');
+      return {
+        subject_id: row.subjectId,
+        action: 'upsert',
+        result_id: row.selectedResultId === 'new' ? null : row.selectedResultId,
+        grade_letter: row.gradeLetter.trim() || null,
+        grade_point: pointStr !== '' ? Number(pointStr) : null,
+        ...(shouldSendOutcome ? { outcome: row.outcome } : {}),
+      };
+    });
+
+    setSavingBulk(true);
+    setBulkError('');
+    try {
+      await api.performance.bulkSaveResults(semester.id, items);
+      await onRefresh();
+      setIsBulkOpen(false);
+      onNotify(
+        'success',
+        'Bulk Grades Saved',
+        `Updated ${items.length} subject ${items.length === 1 ? 'grade' : 'grades'}.`
+      );
+    } catch (err: any) {
+      const detail = err?.data?.detail;
+      if (detail && Array.isArray(detail.row_errors)) {
+        const errBySubj = new Map<number, string>();
+        for (const re of detail.row_errors) {
+          if (typeof re.subject_id === 'number' && typeof re.message === 'string') {
+            errBySubj.set(re.subject_id, re.message);
+          }
+        }
+        setBulkRows((prev) =>
+          prev.map((r) => ({ ...r, rowError: errBySubj.get(r.subjectId) ?? r.rowError }))
+        );
+        setBulkError(detail.message || 'Validation failed for one or more rows.');
+      } else {
+        setBulkError(err?.message || 'Unable to save bulk grades.');
+      }
+    } finally {
+      setSavingBulk(false);
+    }
+  };
 
   // Target GPA/CGPA Simulator (Progressive disclosure)
   const [simOpen, setSimOpen] = useState(false);
@@ -128,13 +357,13 @@ export const PerformancePage: React.FC<PerformancePageProps> = ({
         : ''
     );
     setOffNote(record?.official_internal_marks_note || '');
-    setOffConfirmed(record?.is_official_confirmed ?? true);
+    setOffConfirmed(record?.id == null ? true : record.is_official_confirmed);
     setIsOfficialModalOpen(true);
   };
 
   const handleSaveOfficialRecord = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!semester) return;
+    if (!semester || isReadOnly || savingOfficial) return;
     setSavingOfficial(true);
     try {
       await api.performance.upsertAcademicRecord(semester.id, {
@@ -142,13 +371,14 @@ export const PerformancePage: React.FC<PerformancePageProps> = ({
         official_cgpa: offCgpa.trim() ? parseFloat(offCgpa) : null,
         official_earned_credits: offEarned.trim() ? parseFloat(offEarned) : null,
         official_attempted_credits: offAttempted.trim() ? parseFloat(offAttempted) : null,
-        official_internal_marks_note: offNote.trim() || null,
+        official_internal_marks_note: offNote || null,
         is_official_confirmed: offConfirmed,
-        is_historical_rounded: Boolean(offGpa.trim()),
+        is_historical_rounded: record?.is_historical_rounded ?? false,
+        notes: record?.notes ?? null,
       });
       setIsOfficialModalOpen(false);
       await onRefresh();
-      onNotify('success', 'Official Record Saved', 'Official semester GPA and credits updated.');
+      onNotify('success', 'Official Record Saved', 'Official semester GPA, CGPA and credits updated.');
     } catch (err: any) {
       onNotify('error', 'Failed to Save Record', err.message);
     } finally {
@@ -162,9 +392,7 @@ export const PerformancePage: React.FC<PerformancePageProps> = ({
     setResSubjectId(firstSubj?.id || 0);
     setResAttemptType('regular');
     setResLinkedPrevId('');
-    setResCanonicalKey('');
     setResCredits(firstSubj ? String(firstSubj.credits) : '3');
-    setResExamDate('');
     setResIntObt('');
     setResIntMax('');
     setResExtObt('');
@@ -176,7 +404,6 @@ export const PerformancePage: React.FC<PerformancePageProps> = ({
     setResIsPassed('true');
     setResIsAbsent(false);
     setResIsOfficial(false);
-    setResNotes('');
     setResError('');
     setIsResultModalOpen(true);
   };
@@ -186,9 +413,7 @@ export const PerformancePage: React.FC<PerformancePageProps> = ({
     setResSubjectId(res.subject_id);
     setResAttemptType(res.attempt_type);
     setResLinkedPrevId(res.linked_previous_result_id ? String(res.linked_previous_result_id) : '');
-    setResCanonicalKey(res.canonical_course_key || '');
     setResCredits(String(res.credits));
-    setResExamDate(res.exam_date || '');
     setResIntObt(res.internal_marks_obtained !== null && res.internal_marks_obtained !== undefined ? String(res.internal_marks_obtained) : '');
     setResIntMax(res.internal_marks_max !== null && res.internal_marks_max !== undefined ? String(res.internal_marks_max) : '');
     setResExtObt(res.external_marks_obtained !== null && res.external_marks_obtained !== undefined ? String(res.external_marks_obtained) : '');
@@ -200,13 +425,13 @@ export const PerformancePage: React.FC<PerformancePageProps> = ({
     setResIsPassed(res.is_passed === true ? 'true' : res.is_passed === false ? 'false' : 'pending');
     setResIsAbsent(res.is_absent);
     setResIsOfficial(res.is_official);
-    setResNotes(res.notes || '');
     setResError('');
     setIsResultModalOpen(true);
   };
 
   const handleSaveResult = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isReadOnly || savingResult) return;
     if (!semester || !resSubjectId) {
       setResError('Please select a subject.');
       return;
@@ -215,13 +440,9 @@ export const PerformancePage: React.FC<PerformancePageProps> = ({
     setResError('');
     try {
       const payload: Partial<SubjectResult> = {
-        semester_id: semester.id,
-        subject_id: resSubjectId,
         attempt_type: resAttemptType,
         linked_previous_result_id: resLinkedPrevId ? parseInt(resLinkedPrevId, 10) : null,
-        canonical_course_key: resCanonicalKey.trim() || null,
         credits: resCredits.trim() ? parseFloat(resCredits) : 0,
-        exam_date: resExamDate || null,
         internal_marks_obtained: resIntObt.trim() ? parseFloat(resIntObt) : null,
         internal_marks_max: resIntMax.trim() ? parseFloat(resIntMax) : null,
         external_marks_obtained: resExtObt.trim() ? parseFloat(resExtObt) : null,
@@ -233,12 +454,11 @@ export const PerformancePage: React.FC<PerformancePageProps> = ({
         is_passed: resIsPassed === 'true' ? true : resIsPassed === 'false' ? false : null,
         is_absent: resIsAbsent,
         is_official: resIsOfficial,
-        notes: resNotes.trim() || null,
       };
       if (editingResult) {
         await api.performance.updateResult(editingResult.id, payload);
       } else {
-        await api.performance.createResult(payload);
+        await api.performance.createResult({ ...payload, semester_id: semester.id, subject_id: resSubjectId });
       }
       setIsResultModalOpen(false);
       await onRefresh();
@@ -284,7 +504,7 @@ export const PerformancePage: React.FC<PerformancePageProps> = ({
   }
 
   return (
-    <div className="p-4 sm:p-8 max-w-6xl mx-auto space-y-6">
+    <div className="space-y-6">
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
@@ -311,7 +531,7 @@ export const PerformancePage: React.FC<PerformancePageProps> = ({
           </p>
         </div>
 
-        <div className="flex items-center gap-2 self-start sm:self-auto">
+        <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto">
           <button
             type="button"
             disabled={isReadOnly || !semester}
@@ -319,7 +539,16 @@ export const PerformancePage: React.FC<PerformancePageProps> = ({
             className="inline-flex items-center space-x-1.5 px-3 py-1.5 text-xs font-medium text-txt-primary bg-surface-elevated hover:bg-surface-hover border border-border-subtle rounded-lg transition-colors disabled:opacity-40"
           >
             <CheckCircle2 className="w-3.5 h-3.5" />
-            <span>Record Official GPA</span>
+            <span>Record Official GPA / CGPA</span>
+          </button>
+          <button
+            type="button"
+            disabled={isReadOnly || !semester || subjects.length === 0}
+            onClick={openBulkModal}
+            className="inline-flex items-center space-x-1.5 px-3 py-1.5 text-xs font-medium text-txt-primary bg-surface-elevated hover:bg-surface-hover border border-border-subtle rounded-lg transition-colors disabled:opacity-40"
+          >
+            <Table2 className="w-3.5 h-3.5" />
+            <span>Bulk grade entry</span>
           </button>
           <button
             type="button"
@@ -523,6 +752,7 @@ export const PerformancePage: React.FC<PerformancePageProps> = ({
                         onClick={() => openEditResultModal(r)}
                         className="p-1.5 rounded-lg text-txt-muted hover:text-txt-primary hover:bg-surface-elevated"
                         title="Edit result"
+                        aria-label={`Edit ${r.subject_code ?? r.subject_name} attempt ${r.attempt_number}`}
                       >
                         <Edit2 className="w-3.5 h-3.5" />
                       </button>
@@ -703,24 +933,23 @@ export const PerformancePage: React.FC<PerformancePageProps> = ({
         )}
       </div>
 
-      {/* Record Official GPA Modal */}
-      {isOfficialModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 animate-fadeIn">
-          <div className="bg-surface border border-border-default rounded-xl max-w-md w-full p-5 shadow-xl space-y-4">
-            <div className="flex items-center justify-between pb-3 border-b border-border-subtle">
-              <h3 className="text-sm font-medium text-txt-primary">Official Semester Record</h3>
-              <button onClick={() => setIsOfficialModalOpen(false)} className="text-txt-muted hover:text-txt-primary p-1">
-                <X className="w-4 h-4" />
-              </button>
-            </div>
+      {createPortal(
+        <>
+          <Drawer
+            isOpen={isOfficialModalOpen}
+            title="Official Semester Record"
+            onClose={() => { if (!savingOfficial) setIsOfficialModalOpen(false); }}
+          >
             <form onSubmit={handleSaveOfficialRecord} className="space-y-3 text-xs">
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-txt-secondary mb-1">Official GPA</label>
+                  <label htmlFor="official-gpa" className="block text-txt-secondary mb-1">Official GPA</label>
                   <input
+                    id="official-gpa"
                     type="number"
                     step="0.001"
                     min="0"
+                    max="1000"
                     value={offGpa}
                     onChange={(e) => setOffGpa(e.target.value)}
                     placeholder="e.g. 8.85"
@@ -728,11 +957,13 @@ export const PerformancePage: React.FC<PerformancePageProps> = ({
                   />
                 </div>
                 <div>
-                  <label className="block text-txt-secondary mb-1">Official CGPA</label>
+                  <label htmlFor="official-cgpa" className="block text-txt-secondary mb-1">Official CGPA</label>
                   <input
+                    id="official-cgpa"
                     type="number"
                     step="0.001"
                     min="0"
+                    max="1000"
                     value={offCgpa}
                     onChange={(e) => setOffCgpa(e.target.value)}
                     placeholder="e.g. 8.72"
@@ -740,11 +971,13 @@ export const PerformancePage: React.FC<PerformancePageProps> = ({
                   />
                 </div>
                 <div>
-                  <label className="block text-txt-secondary mb-1">Official Earned Credits</label>
+                  <label htmlFor="official-earned-credits" className="block text-txt-secondary mb-1">Official Earned Credits</label>
                   <input
+                    id="official-earned-credits"
                     type="number"
                     step="0.001"
                     min="0"
+                    max="1000"
                     value={offEarned}
                     onChange={(e) => setOffEarned(e.target.value)}
                     placeholder="e.g. 22.5"
@@ -752,11 +985,13 @@ export const PerformancePage: React.FC<PerformancePageProps> = ({
                   />
                 </div>
                 <div>
-                  <label className="block text-txt-secondary mb-1">Official Attempted Credits</label>
+                  <label htmlFor="official-attempted-credits" className="block text-txt-secondary mb-1">Official Attempted Credits</label>
                   <input
+                    id="official-attempted-credits"
                     type="number"
                     step="0.001"
                     min="0"
+                    max="1000"
                     value={offAttempted}
                     onChange={(e) => setOffAttempted(e.target.value)}
                     placeholder="e.g. 24"
@@ -765,8 +1000,9 @@ export const PerformancePage: React.FC<PerformancePageProps> = ({
                 </div>
               </div>
               <div>
-                <label className="block text-txt-secondary mb-1">Official Notes (Optional)</label>
+                <label htmlFor="official-notes" className="block text-txt-secondary mb-1">Official Notes (Optional)</label>
                 <input
+                  id="official-notes"
                   type="text"
                   value={offNote}
                   onChange={(e) => setOffNote(e.target.value)}
@@ -783,7 +1019,7 @@ export const PerformancePage: React.FC<PerformancePageProps> = ({
                 <span>Confirmed from official transcript</span>
               </label>
               <div className="pt-2 border-t border-border-subtle flex justify-end gap-2">
-                <button type="button" onClick={() => setIsOfficialModalOpen(false)} className="px-3 py-1.5 rounded-lg bg-surface-elevated">
+                <button type="button" disabled={savingOfficial} onClick={() => setIsOfficialModalOpen(false)} className="px-3 py-1.5 rounded-lg bg-surface-elevated">
                   Cancel
                 </button>
                 <button type="submit" disabled={savingOfficial} className="px-3.5 py-1.5 rounded-lg bg-accent text-white font-medium disabled:opacity-50">
@@ -791,30 +1027,21 @@ export const PerformancePage: React.FC<PerformancePageProps> = ({
                 </button>
               </div>
             </form>
-          </div>
-        </div>
-      )}
-
-      {/* Add / Edit Subject Result Modal */}
-      {isResultModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 animate-fadeIn">
-          <div className="bg-surface border border-border-default rounded-xl max-w-lg w-full p-5 shadow-xl max-h-[90vh] overflow-y-auto space-y-4">
-            <div className="flex items-center justify-between pb-3 border-b border-border-subtle">
-              <h3 className="text-sm font-medium text-txt-primary">
-                {editingResult ? 'Edit Subject Result' : 'Record Subject Result / Attempt'}
-              </h3>
-              <button onClick={() => setIsResultModalOpen(false)} className="text-txt-muted hover:text-txt-primary p-1">
-                <X className="w-4 h-4" />
-              </button>
-            </div>
+          </Drawer>
+          <Drawer
+            isOpen={isResultModalOpen}
+            title={editingResult ? 'Edit Subject Result' : 'Record Subject Result'}
+            onClose={() => { if (!savingResult) setIsResultModalOpen(false); }}
+          >
             {resError && (
               <div className="p-2.5 rounded-lg bg-semantic-danger-subtle text-xs text-semantic-danger">{resError}</div>
             )}
             <form onSubmit={handleSaveResult} className="space-y-3 text-xs">
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-txt-secondary mb-1">Subject *</label>
+                  <label htmlFor="result-subject" className="block text-txt-secondary mb-1">Subject *</label>
                   <select
+                    id="result-subject"
                     disabled={!!editingResult}
                     value={resSubjectId}
                     onChange={(e) => {
@@ -876,9 +1103,11 @@ export const PerformancePage: React.FC<PerformancePageProps> = ({
                   </select>
                 </div>
                 <div>
-                  <label className="block text-txt-secondary mb-1">Grade Letter (Optional)</label>
+                  <label htmlFor="result-grade-letter" className="block text-txt-secondary mb-1">Grade Letter (Optional)</label>
                   <input
+                    id="result-grade-letter"
                     type="text"
+                    maxLength={16}
                     value={resGradeLetter}
                     onChange={(e) => setResGradeLetter(e.target.value)}
                     placeholder="e.g. A+"
@@ -886,11 +1115,13 @@ export const PerformancePage: React.FC<PerformancePageProps> = ({
                   />
                 </div>
                 <div>
-                  <label className="block text-txt-secondary mb-1">Grade Point (Optional)</label>
+                  <label htmlFor="result-grade-point" className="block text-txt-secondary mb-1">Grade Point (Optional)</label>
                   <input
+                    id="result-grade-point"
                     type="number"
-                    step="0.01"
+                    step="0.001"
                     min="0"
+                    max="1000"
                     value={resGradePoint}
                     onChange={(e) => setResGradePoint(e.target.value)}
                     placeholder="e.g. 9.0"
@@ -902,7 +1133,7 @@ export const PerformancePage: React.FC<PerformancePageProps> = ({
                   <div className="flex gap-1.5">
                     <input
                       type="number"
-                      step="0.01"
+                      step="0.001"
                       value={resIntObt}
                       onChange={(e) => setResIntObt(e.target.value)}
                       placeholder="Obt"
@@ -910,7 +1141,7 @@ export const PerformancePage: React.FC<PerformancePageProps> = ({
                     />
                     <input
                       type="number"
-                      step="0.01"
+                      step="0.001"
                       value={resIntMax}
                       onChange={(e) => setResIntMax(e.target.value)}
                       placeholder="Max"
@@ -923,7 +1154,7 @@ export const PerformancePage: React.FC<PerformancePageProps> = ({
                   <div className="flex gap-1.5">
                     <input
                       type="number"
-                      step="0.01"
+                      step="0.001"
                       value={resExtObt}
                       onChange={(e) => setResExtObt(e.target.value)}
                       placeholder="Obt"
@@ -931,7 +1162,7 @@ export const PerformancePage: React.FC<PerformancePageProps> = ({
                     />
                     <input
                       type="number"
-                      step="0.01"
+                      step="0.001"
                       value={resExtMax}
                       onChange={(e) => setResExtMax(e.target.value)}
                       placeholder="Max"
@@ -955,7 +1186,7 @@ export const PerformancePage: React.FC<PerformancePageProps> = ({
                   <label className="block text-txt-secondary mb-1">Total % (Optional)</label>
                   <input
                     type="number"
-                    step="0.01"
+                    step="0.001"
                     min="0"
                     max="100"
                     value={resTotalPct}
@@ -977,6 +1208,9 @@ export const PerformancePage: React.FC<PerformancePageProps> = ({
                     className="w-full px-2.5 py-1.5 app-input rounded-lg"
                   >
                     <option value="">No prior attempt link</option>
+                    {resLinkedPrevId && !results.some((result) => String(result.id) === resLinkedPrevId) && (
+                      <option value={resLinkedPrevId}>Attempt #{resLinkedPrevId} from another semester</option>
+                    )}
                     {results
                       .filter((x) => !editingResult || x.id !== editingResult.id)
                       .map((x) => (
@@ -1000,7 +1234,7 @@ export const PerformancePage: React.FC<PerformancePageProps> = ({
               </div>
 
               <div className="pt-2 border-t border-border-subtle flex justify-end gap-2">
-                <button type="button" onClick={() => setIsResultModalOpen(false)} className="px-3 py-1.5 rounded-lg bg-surface-elevated">
+                <button type="button" disabled={savingResult} onClick={() => setIsResultModalOpen(false)} className="px-3 py-1.5 rounded-lg bg-surface-elevated">
                   Cancel
                 </button>
                 <button type="submit" disabled={savingResult} className="px-3.5 py-1.5 rounded-lg bg-accent text-white font-medium disabled:opacity-50">
@@ -1008,11 +1242,351 @@ export const PerformancePage: React.FC<PerformancePageProps> = ({
                 </button>
               </div>
             </form>
-          </div>
-        </div>
+          </Drawer>
+        </>,
+        document.body
       )}
 
-      {deleteTarget && (
+      <Drawer
+        isOpen={isBulkOpen}
+        onClose={() => !savingBulk && setIsBulkOpen(false)}
+        size="wide"
+        title="Bulk Official Grade Entry"
+        subtitle="Enter or update official grade letters and grade points for multiple subjects in one transaction"
+        footer={
+          <>
+            <button
+              type="button"
+              disabled={savingBulk}
+              onClick={() => setIsBulkOpen(false)}
+              className="px-3 py-1.5 rounded-lg bg-surface-elevated text-xs font-medium text-txt-primary"
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              form="bulk-grades-form"
+              disabled={savingBulk || isReadOnly || bulkRows.filter(isBulkRowDirty).length === 0}
+              className="px-3.5 py-1.5 rounded-lg bg-accent text-white text-xs font-medium disabled:opacity-50"
+            >
+              {savingBulk
+                ? 'Saving...'
+                : `Save Changed (${bulkRows.filter(isBulkRowDirty).length})`}
+            </button>
+          </>
+        }
+      >
+        <form id="bulk-grades-form" onSubmit={handleBulkSave} className="space-y-4">
+          {bulkError && (
+            <div
+              role="alert"
+              className="p-3 rounded-lg bg-semantic-danger-subtle border border-semantic-danger/20 text-xs text-semantic-danger"
+            >
+              {bulkError}
+            </div>
+          )}
+
+          <div className="overflow-x-auto border border-border-subtle rounded-xl">
+            <table className="w-full text-left text-xs">
+              <thead className="bg-surface-elevated text-txt-secondary border-b border-border-subtle">
+                <tr>
+                  <th className="py-2.5 px-3 font-medium">Course</th>
+                  <th className="py-2.5 px-3 font-medium">Subject</th>
+                  <th className="py-2.5 px-3 font-medium">Attempt</th>
+                  <th className="py-2.5 px-3 font-medium">Grade Letter</th>
+                  <th className="py-2.5 px-3 font-medium">Grade Points</th>
+                  <th className="py-2.5 px-3 font-medium">Outcome</th>
+                  <th className="py-2.5 px-3 font-medium text-right">Status / Action</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-border-subtle">
+                {bulkRows.map((row) => {
+                  const dirty = isBulkRowDirty(row);
+                  const hasExisting = row.selectedResultId !== 'new';
+                  const ruleOutcome = resolveRuleOutcomeForRow(row.gradeLetter, row.gradePoint);
+                  const conflict = hasOutcomeConflict(row);
+                  const displayOutcome: BulkOutcomeChoice =
+                    row.outcomeExplicitlyChanged || row.selectedResultId === 'new'
+                      ? ruleOutcome !== null && !row.outcomeExplicitlyChanged
+                        ? ruleOutcome
+                          ? 'passed'
+                          : 'failed'
+                        : row.outcome
+                      : row.initialOutcome;
+                  return (
+                    <tr
+                      key={row.subjectId}
+                      data-testid={`bulk-row-${row.code}`}
+                      className={dirty ? 'bg-accent-subtle/20' : ''}
+                    >
+                      <td className="py-2.5 px-3 font-mono font-medium text-txt-primary align-top">
+                        {row.code}
+                      </td>
+                      <td className="py-2.5 px-3 text-txt-primary align-top">
+                        <div className="font-medium">{row.name}</div>
+                        {conflict && (
+                          <div role="alert" className="text-[11px] text-semantic-danger mt-1">
+                            Existing outcome ({row.initialOutcome}) conflicts with new grade under rules. Select Passed or Failed to resolve.
+                          </div>
+                        )}
+                        {!conflict && row.rowError && (
+                          <div role="alert" className="text-[11px] text-semantic-danger mt-1">
+                            {row.rowError}
+                          </div>
+                        )}
+                      </td>
+                      <td className="py-2.5 px-3 align-top">
+                        <select
+                          aria-label={`Attempt for ${row.code}`}
+                          value={String(row.selectedResultId)}
+                          onChange={(e) => {
+                            const val = e.target.value === 'new' ? 'new' : Number(e.target.value);
+                            setBulkRows((prev) =>
+                              prev.map((r) =>
+                                r.subjectId === row.subjectId
+                                  ? buildBulkRow(
+                                      subjects.find((s) => s.id === row.subjectId)!,
+                                      r.attempts,
+                                      val
+                                    )
+                                  : r
+                              )
+                            );
+                          }}
+                          className="glass-input px-2 py-1.5 rounded-lg text-xs min-w-[140px]"
+                        >
+                          {row.attempts.map((a) => (
+                            <option key={a.id} value={a.id}>
+                              Attempt #{a.attempt_number}
+                              {a.grade_letter ? ` (${a.grade_letter})` : ''}
+                            </option>
+                          ))}
+                          <option value="new">
+                            + New attempt (#{row.attempts.length + 1})
+                          </option>
+                        </select>
+                        {row.attempts.length > 1 && (
+                          <div className="text-[10px] text-txt-muted mt-1">
+                            {row.attempts.length} attempts recorded
+                          </div>
+                        )}
+                      </td>
+                      <td className="py-2.5 px-3 align-top">
+                        <input
+                          type="text"
+                          aria-label={`Grade letter for ${row.code}`}
+                          disabled={row.markedClear}
+                          value={row.gradeLetter}
+                          onChange={(e) =>
+                            setBulkRows((prev) =>
+                              prev.map((r) =>
+                                r.subjectId === row.subjectId
+                                  ? { ...r, gradeLetter: e.target.value, rowError: null }
+                                  : r
+                              )
+                            )
+                          }
+                          placeholder="e.g. A+"
+                          className="glass-input px-2.5 py-1.5 rounded-lg w-24 text-xs disabled:opacity-45"
+                        />
+                      </td>
+                      <td className="py-2.5 px-3 align-top">
+                        <input
+                          type="number"
+                          step="0.001"
+                          aria-label={`Grade points for ${row.code}`}
+                          disabled={row.markedClear}
+                          value={row.gradePoint}
+                          onChange={(e) =>
+                            setBulkRows((prev) =>
+                              prev.map((r) =>
+                                r.subjectId === row.subjectId
+                                  ? { ...r, gradePoint: e.target.value, rowError: null }
+                                  : r
+                              )
+                            )
+                          }
+                          placeholder="e.g. 9.0"
+                          className="glass-input px-2.5 py-1.5 rounded-lg w-24 text-xs disabled:opacity-45"
+                        />
+                      </td>
+                      <td className="py-2.5 px-3 align-top">
+                        {row.markedClear ? (
+                          <span className="text-[11px] text-txt-muted">
+                            Saved: {formatOutcomeLabel(row.initialOutcome)} (preserved)
+                          </span>
+                        ) : !hasExisting ? (
+                          ruleOutcome !== null ? (
+                            <span
+                              className={`text-[11px] px-2 py-0.5 rounded-full font-medium ${
+                                ruleOutcome
+                                  ? 'bg-semantic-success-subtle text-semantic-success'
+                                  : 'bg-semantic-danger-subtle text-semantic-danger'
+                              }`}
+                            >
+                              {ruleOutcome ? 'Passed (Rule)' : 'Failed (Rule)'}
+                            </span>
+                          ) : (
+                            <select
+                              aria-label={`Outcome for ${row.code}`}
+                              value={displayOutcome}
+                              onChange={(e) =>
+                                setBulkRows((prev) =>
+                                  prev.map((r) =>
+                                    r.subjectId === row.subjectId
+                                      ? {
+                                          ...r,
+                                          outcome: e.target.value as BulkOutcomeChoice,
+                                          outcomeExplicitlyChanged: true,
+                                          rowError: null,
+                                        }
+                                      : r
+                                  )
+                                )
+                              }
+                              className="glass-input px-2 py-1.5 rounded-lg text-xs"
+                            >
+                              <option value="unconfirmed">Unconfirmed</option>
+                              <option value="passed">Passed</option>
+                              <option value="failed">Failed</option>
+                            </select>
+                          )
+                        ) : (
+                          <div className="space-y-1.5">
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <span
+                                className={`text-[11px] px-2 py-0.5 rounded-full font-medium ${
+                                  (row.outcomeExplicitlyChanged ? row.outcome : row.initialOutcome) === 'passed'
+                                    ? 'bg-semantic-success-subtle text-semantic-success'
+                                    : (row.outcomeExplicitlyChanged ? row.outcome : row.initialOutcome) === 'failed'
+                                    ? 'bg-semantic-danger-subtle text-semantic-danger'
+                                    : 'bg-surface-elevated border border-border-subtle text-txt-secondary'
+                                }`}
+                              >
+                                {row.outcomeExplicitlyChanged
+                                  ? `Staged: ${formatOutcomeLabel(row.outcome)}`
+                                  : `Saved: ${formatOutcomeLabel(row.initialOutcome)}`}
+                              </span>
+                              {row.outcomeExplicitlyChanged && (
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    setBulkRows((prev) =>
+                                      prev.map((r) =>
+                                        r.subjectId === row.subjectId
+                                          ? {
+                                              ...r,
+                                              outcome: r.initialOutcome,
+                                              outcomeExplicitlyChanged: false,
+                                              rowError: null,
+                                            }
+                                          : r
+                                      )
+                                    )
+                                  }
+                                  className="text-[11px] text-accent hover:underline font-medium"
+                                >
+                                  Undo outcome
+                                </button>
+                              )}
+                            </div>
+
+                            {ruleOutcome !== null &&
+                              (row.outcomeExplicitlyChanged ? row.outcome : row.initialOutcome) !==
+                                (ruleOutcome ? 'passed' : 'failed') && (
+                                <div className="flex flex-wrap items-center gap-1.5">
+                                  <span className="text-[11px] text-txt-muted">
+                                    Rule suggests: {ruleOutcome ? 'Passed' : 'Failed'}
+                                  </span>
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      const suggested: BulkOutcomeChoice = ruleOutcome ? 'passed' : 'failed';
+                                      setBulkRows((prev) =>
+                                        prev.map((r) =>
+                                          r.subjectId === row.subjectId
+                                            ? {
+                                                ...r,
+                                                outcome: suggested,
+                                                outcomeExplicitlyChanged: suggested !== r.initialOutcome,
+                                                rowError: null,
+                                              }
+                                            : r
+                                        )
+                                      );
+                                    }}
+                                    className="px-2 py-0.5 rounded text-[11px] font-medium bg-accent-subtle text-accent-text hover:opacity-90"
+                                  >
+                                    Apply {ruleOutcome ? 'Passed' : 'Failed'}
+                                  </button>
+                                </div>
+                              )}
+
+                            {(ruleOutcome === null || conflict) && (
+                              <select
+                                aria-label={`Outcome for ${row.code}`}
+                                value={row.outcomeExplicitlyChanged ? row.outcome : row.initialOutcome}
+                                onChange={(e) => {
+                                  const nextVal = e.target.value as BulkOutcomeChoice;
+                                  setBulkRows((prev) =>
+                                    prev.map((r) =>
+                                      r.subjectId === row.subjectId
+                                        ? {
+                                            ...r,
+                                            outcome: nextVal,
+                                            outcomeExplicitlyChanged: nextVal !== r.initialOutcome,
+                                            rowError: null,
+                                          }
+                                        : r
+                                    )
+                                  );
+                                }}
+                                className="glass-input px-2 py-1 rounded-lg text-xs"
+                              >
+                                <option value="unconfirmed">Unconfirmed</option>
+                                <option value="passed">Passed</option>
+                                <option value="failed">Failed</option>
+                              </select>
+                            )}
+                          </div>
+                        )}
+                      </td>
+                      <td className="py-2.5 px-3 text-right align-top">
+                        <div className="inline-flex items-center gap-2 justify-end">
+                          {dirty && (
+                            <span className="text-[10px] px-2 py-0.5 rounded-full bg-accent-subtle text-accent-text font-medium">
+                              {row.markedClear ? 'Will clear' : 'Unsaved'}
+                            </span>
+                          )}
+                          {hasExisting && (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setBulkRows((prev) =>
+                                  prev.map((r) =>
+                                    r.subjectId === row.subjectId
+                                      ? { ...r, markedClear: !r.markedClear, rowError: null }
+                                      : r
+                                  )
+                                )
+                              }
+                              className="px-2 py-1 rounded text-[11px] font-medium bg-surface-elevated hover:bg-surface-hover text-txt-secondary"
+                            >
+                              {row.markedClear ? 'Undo' : 'Clear'}
+                            </button>
+                          )}
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        </form>
+      </Drawer>
+
+      {deleteTarget && createPortal(
         <ConfirmModal
           isOpen={!!deleteTarget}
           title="Delete Subject Result"
@@ -1031,7 +1605,8 @@ export const PerformancePage: React.FC<PerformancePageProps> = ({
               onNotify('error', 'Delete Failed', err.message);
             }
           }}
-        />
+        />,
+        document.body
       )}
     </div>
   );

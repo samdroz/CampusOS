@@ -45,6 +45,41 @@ export interface SemesterCreatePayload {
   copy_from_semester_id?: number | null;
   copy_subject_ids?: number[] | null;
   copy_timetable?: boolean;
+  copy_assessments?: boolean;
+}
+
+export interface SemesterRolloverSubjectPreview {
+  id: number;
+  name: string;
+  code: string;
+  credits: number;
+  category: string;
+  subject_type: string;
+}
+
+export interface SemesterRolloverPreview {
+  source_semester_id: number;
+  source_semester_name: string;
+  regulation_version_id?: number | null;
+  regulation_profile_name?: string | null;
+  regulation_version_label?: string | null;
+  subjects: SemesterRolloverSubjectPreview[];
+  subjects_count: number;
+  timetable_sessions_count: number;
+  period_timings_count: number;
+  assessment_schemes_count: number;
+  subject_specific_schemes_count: number;
+}
+
+export type BulkOutcomeChoice = 'passed' | 'failed' | 'unconfirmed';
+
+export interface BulkSubjectResultItem {
+  subject_id: number;
+  action: 'upsert' | 'clear';
+  result_id?: number | null;
+  grade_letter?: string | null;
+  grade_point?: number | null;
+  outcome?: BulkOutcomeChoice | null;
 }
 
 export interface SemesterUpdatePayload {
@@ -765,6 +800,13 @@ export interface GpaPreviewResult {
   degree_completion_percentage?: number | null;
   blocked_incomplete: boolean;
   blocked_reason?: string | null;
+  grade_mappings?: Array<{
+    letter: string;
+    grade_point: number;
+    is_passing: boolean;
+    is_pass_fail?: boolean;
+    counts_in_gpa?: boolean;
+  }>;
   notes: string[];
 }
 
@@ -967,6 +1009,13 @@ export interface SemesterPerformanceSummary {
   pending_results_count: number;
   blocked_incomplete: boolean;
   blocked_reason?: string | null;
+  grade_mappings?: Array<{
+    letter: string;
+    grade_point: number;
+    is_passing: boolean;
+    is_pass_fail?: boolean;
+    counts_in_gpa?: boolean;
+  }>;
   notes: string[];
 }
 

@@ -273,7 +273,7 @@ def calculate_semester_gpa(
     if rules.mode == "basic" or rules.gpa_strategy == "manual_only":
         attempted = sum((to_decimal(s.credits) for s in request.subjects), Decimal("0"))
         earned = sum(
-            (to_decimal(s.credits) for s in request.subjects if s.is_passed is not False and s.credits > 0),
+            (to_decimal(s.credits) for s in request.subjects if s.is_passed is True and s.credits > 0),
             Decimal("0"),
         )
         manual_gpa = round_decimal(to_decimal(request.manual_official_gpa), prec) if request.manual_official_gpa is not None else None

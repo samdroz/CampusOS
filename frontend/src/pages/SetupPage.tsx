@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { Check, Plus, Trash2, Flag, SlidersHorizontal } from 'lucide-react';
+import { Check, Copy, Plus, Trash2, Flag, SlidersHorizontal } from 'lucide-react';
 import {
   AcademicRegulationProfile,
   AssessmentSchemeBundle,
@@ -8,11 +8,13 @@ import {
   Semester,
   SemesterCreatePayload,
   SemesterMilestone,
+  SemesterRolloverPreview,
   SemesterSchedule,
   SemesterUpdatePayload,
   SettingsMap,
   Subject,
 } from '../types';
+import { api } from '../api/client';
 import {
   Button,
   Card,
@@ -131,6 +133,20 @@ export const SetupPage: React.FC<SetupPageProps> = ({
   const [savingSem, setSavingSem] = useState(false);
   const [deleteSemTarget, setDeleteSemTarget] = useState<Semester | null>(null);
 
+  // Semester Rollover Drawer
+  const [rolloverOpen, setRolloverOpen] = useState(false);
+  const [rolloverSourceId, setRolloverSourceId] = useState<number>(0);
+  const [rolloverName, setRolloverName] = useState('');
+  const [rolloverStart, setRolloverStart] = useState('');
+  const [rolloverEnd, setRolloverEnd] = useState('');
+  const [rolloverCopySubjects, setRolloverCopySubjects] = useState(true);
+  const [rolloverCopyTimetable, setRolloverCopyTimetable] = useState(true);
+  const [rolloverActivate, setRolloverActivate] = useState(false);
+  const [rolloverPreview, setRolloverPreview] = useState<SemesterRolloverPreview | null>(null);
+  const [rolloverLoadingPreview, setRolloverLoadingPreview] = useState(false);
+  const [rolloverError, setRolloverError] = useState<string | null>(null);
+  const [savingRollover, setSavingRollover] = useState(false);
+
   // Quick Rules state (Basic / Advanced)
   const [rulesMode, setRulesMode] = useState<'basic' | 'advanced'>('basic');
   const initialRules = useMemo(
@@ -155,6 +171,40 @@ export const SetupPage: React.FC<SetupPageProps> = ({
       end_date: '',
     });
     setSemDrawerOpen(true);
+  };
+
+  const loadRolloverPreview = async (sourceId: number) => {
+    if (!sourceId) {
+      setRolloverPreview(null);
+      return;
+    }
+    setRolloverLoadingPreview(true);
+    setRolloverError(null);
+    try {
+      const preview = await api.semesters.rolloverPreview(sourceId);
+      setRolloverPreview(preview);
+    } catch (err: any) {
+      setRolloverPreview(null);
+      setRolloverError(err?.message || 'Unable to load rollover preview.');
+    } finally {
+      setRolloverLoadingPreview(false);
+    }
+  };
+
+  const openRolloverDrawer = () => {
+    const defaultSrc = activeSem?.id ?? semesters[0]?.id ?? 0;
+    setRolloverSourceId(defaultSrc);
+    setRolloverName(`Semester ${semesters.length + 1}`);
+    setRolloverStart('');
+    setRolloverEnd('');
+    setRolloverCopySubjects(true);
+    setRolloverCopyTimetable(true);
+    setRolloverActivate(false);
+    setRolloverError(null);
+    setRolloverOpen(true);
+    if (defaultSrc) {
+      void loadRolloverPreview(defaultSrc);
+    }
   };
 
   const openEditSem = (s: Semester) => {
@@ -185,10 +235,18 @@ export const SetupPage: React.FC<SetupPageProps> = ({
         )}
 
         {activeTab === 'semesters' && (
-          <Button variant="primary" size="compact" onClick={openCreateSem}>
-            <Plus className="w-4 h-4" />
-            <span>Add semester</span>
-          </Button>
+          <div className="flex flex-wrap items-center gap-2">
+            {semesters.length > 0 && (
+              <Button variant="secondary" size="compact" onClick={openRolloverDrawer}>
+                <Copy className="w-4 h-4" />
+                <span>Create from existing semester</span>
+              </Button>
+            )}
+            <Button variant="primary" size="compact" onClick={openCreateSem}>
+              <Plus className="w-4 h-4" />
+              <span>Add semester</span>
+            </Button>
+          </div>
         )}
       </div>
 
@@ -311,7 +369,242 @@ export const SetupPage: React.FC<SetupPageProps> = ({
               onChange={setRulesMode}
               ariaLabel="Academic rules mode"
             />
-            {assessmentBundle && onRefreshAssessments && (
+            {/* Semester Rollover Drawer */}
+      <Drawer
+        isOpen={rolloverOpen}
+        onClose={() => setRolloverOpen(false)}
+        title="Create from existing semester"
+        subtitle="Roll over academic rules, assessment setup, and optional subjects/timetable"
+        footer={
+          <>
+            <Button variant="secondary" size="compact" onClick={() => setRolloverOpen(false)}>
+              Cancel
+            </Button>
+            <Button
+              type="submit"
+              form="rollover-form"
+              size="compact"
+              disabled={savingRollover || !rolloverSourceId || !rolloverName.trim()}
+            >
+              {savingRollover ? 'Creating...' : 'Create semester'}
+            </Button>
+          </>
+        }
+      >
+        <form
+          id="rollover-form"
+          onSubmit={async (e) => {
+            e.preventDefault();
+            if (!rolloverSourceId || !rolloverName.trim()) return;
+            setSavingRollover(true);
+            setRolloverError(null);
+            try {
+              await onCreateSemester({
+                name: rolloverName.trim(),
+                start_date: rolloverStart || null,
+                end_date: rolloverEnd || null,
+                status: rolloverActivate ? 'active' : 'planned',
+                set_as_current: rolloverActivate,
+                copy_from_semester_id: rolloverSourceId,
+                copy_subject_ids: rolloverCopySubjects ? null : [],
+                copy_timetable: rolloverCopySubjects && rolloverCopyTimetable,
+                copy_assessments: true,
+              });
+              setRolloverOpen(false);
+            } catch (err: any) {
+              setRolloverError(err?.message || 'Failed to roll over semester.');
+            } finally {
+              setSavingRollover(false);
+            }
+          }}
+          className="space-y-4"
+        >
+          {rolloverError && (
+            <div
+              role="alert"
+              className="p-3 rounded-[14px] bg-[var(--risk-bg)] text-[var(--risk)] text-[13px] font-medium"
+            >
+              {rolloverError}
+            </div>
+          )}
+
+          <div>
+            <label
+              htmlFor="rollover-source-select"
+              className="block text-[13px] font-semibold text-[var(--ink-2)] mb-1.5"
+            >
+              Source semester
+            </label>
+            <select
+              id="rollover-source-select"
+              value={rolloverSourceId}
+              onChange={(e) => {
+                const nextId = Number(e.target.value);
+                setRolloverSourceId(nextId);
+                void loadRolloverPreview(nextId);
+              }}
+              className="w-full px-3.5 text-[14px] app-input"
+            >
+              {semesters.map((s) => (
+                <option key={s.id} value={s.id}>
+                  {s.name}
+                  {s.is_current ? ' (Current)' : s.status === 'archived' ? ' (Archived)' : ''}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div>
+            <label
+              htmlFor="rollover-name-input"
+              className="block text-[13px] font-semibold text-[var(--ink-2)] mb-1.5"
+            >
+              New semester name
+            </label>
+            <input
+              id="rollover-name-input"
+              type="text"
+              required
+              value={rolloverName}
+              onChange={(e) => setRolloverName(e.target.value)}
+              className="w-full px-3.5 text-[14px] app-input"
+            />
+          </div>
+
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label className="block text-[13px] font-semibold text-[var(--ink-2)] mb-1.5">
+                Start date
+              </label>
+              <DatePicker
+                value={rolloverStart}
+                onChange={setRolloverStart}
+                ariaLabel="Rollover start date"
+              />
+            </div>
+            <div>
+              <label className="block text-[13px] font-semibold text-[var(--ink-2)] mb-1.5">
+                End date
+              </label>
+              <DatePicker
+                value={rolloverEnd}
+                onChange={setRolloverEnd}
+                ariaLabel="Rollover end date"
+              />
+            </div>
+          </div>
+
+          <div className="space-y-2.5 pt-1">
+            <label className="flex items-start gap-3 p-3 rounded-[14px] bg-[var(--surface-soft)] border border-[var(--border)] cursor-pointer">
+              <input
+                type="checkbox"
+                checked={rolloverCopySubjects}
+                onChange={(e) => {
+                  const checked = e.target.checked;
+                  setRolloverCopySubjects(checked);
+                  if (!checked) setRolloverCopyTimetable(false);
+                }}
+                className="mt-0.5 w-4 h-4 accent-[var(--primary)]"
+              />
+              <div>
+                <div className="text-[13px] font-semibold text-[var(--ink)]">Copy subjects</div>
+                <div className="text-[12px] text-[var(--muted)]">
+                  Clones course definitions and remaps subject-specific assessment settings.
+                </div>
+              </div>
+            </label>
+
+            <label
+              className={`flex items-start gap-3 p-3 rounded-[14px] bg-[var(--surface-soft)] border border-[var(--border)] ${
+                rolloverCopySubjects ? 'cursor-pointer' : 'opacity-65 cursor-not-allowed'
+              }`}
+            >
+              <input
+                type="checkbox"
+                checked={rolloverCopySubjects && rolloverCopyTimetable}
+                disabled={!rolloverCopySubjects}
+                onChange={(e) => setRolloverCopyTimetable(e.target.checked)}
+                className="mt-0.5 w-4 h-4 accent-[var(--primary)]"
+              />
+              <div>
+                <div className="text-[13px] font-semibold text-[var(--ink)]">
+                  Copy timetable &amp; period schedule
+                </div>
+                <div className="text-[12px] text-[var(--muted)]">
+                  {rolloverCopySubjects
+                    ? 'Remaps weekly class slots and period timings to the new semester.'
+                    : 'Timetable entries require copied subjects. Enable "Copy subjects" first.'}
+                </div>
+              </div>
+            </label>
+
+            <label className="flex items-start gap-3 p-3 rounded-[14px] bg-[var(--surface-soft)] border border-[var(--border)] cursor-pointer">
+              <input
+                type="checkbox"
+                checked={rolloverActivate}
+                onChange={(e) => setRolloverActivate(e.target.checked)}
+                className="mt-0.5 w-4 h-4 accent-[var(--primary)]"
+              />
+              <div>
+                <div className="text-[13px] font-semibold text-[var(--ink)]">
+                  Set as current active semester
+                </div>
+                <div className="text-[12px] text-[var(--muted)]">
+                  Leave unchecked to keep your current semester active.
+                </div>
+              </div>
+            </label>
+          </div>
+
+          <div
+            aria-label="Rollover preview"
+            className="p-3.5 rounded-[14px] bg-[var(--surface-soft)] border border-[var(--border)] space-y-1.5 text-[12px]"
+          >
+            <div className="text-[12px] font-semibold uppercase tracking-[0.06em] text-[var(--muted)]">
+              Rollover Preview
+            </div>
+            {rolloverLoadingPreview ? (
+              <p className="text-[var(--muted)]">Loading preview...</p>
+            ) : rolloverPreview ? (
+              <>
+                <p className="text-[var(--ink)]">
+                  <strong>Academic rules:</strong>{' '}
+                  {rolloverPreview.regulation_profile_name
+                    ? `${rolloverPreview.regulation_profile_name}${
+                        rolloverPreview.regulation_version_label
+                          ? ` (${rolloverPreview.regulation_version_label})`
+                          : ''
+                      }`
+                    : 'Basic Mode'}
+                </p>
+                <p className="text-[var(--ink)]">
+                  <strong>Assessment setup:</strong> {rolloverPreview.assessment_schemes_count} scheme(s)
+                  {rolloverCopySubjects && rolloverPreview.subject_specific_schemes_count > 0
+                    ? ` (including ${rolloverPreview.subject_specific_schemes_count} subject override(s) remapped)`
+                    : ''}
+                </p>
+                <p className="text-[var(--ink)]">
+                  <strong>Subjects:</strong>{' '}
+                  {rolloverCopySubjects ? `${rolloverPreview.subjects_count} will be copied` : '0 (skipped)'}
+                </p>
+                <p className="text-[var(--ink)]">
+                  <strong>Timetable:</strong>{' '}
+                  {rolloverCopySubjects && rolloverCopyTimetable
+                    ? `${rolloverPreview.timetable_sessions_count} class slot(s), ${rolloverPreview.period_timings_count} period timing(s)`
+                    : '0 (skipped)'}
+                </p>
+                <p className="text-[var(--muted)] pt-1 border-t border-[var(--border)]">
+                  Excludes attendance, marks, grade attempts, official GPA/CGPA, and completed work.
+                </p>
+              </>
+            ) : (
+              <p className="text-[var(--muted)]">Select a source semester to preview.</p>
+            )}
+          </div>
+        </form>
+      </Drawer>
+
+      {assessmentBundle && onRefreshAssessments && (
               <Button
                 variant="secondary"
                 size="compact"
@@ -657,6 +950,241 @@ export const SetupPage: React.FC<SetupPageProps> = ({
                 ariaLabel="Semester end date"
               />
             </div>
+          </div>
+        </form>
+      </Drawer>
+
+      {/* Semester Rollover Drawer */}
+      <Drawer
+        isOpen={rolloverOpen}
+        onClose={() => setRolloverOpen(false)}
+        title="Create from existing semester"
+        subtitle="Roll over academic rules, assessment setup, and optional subjects/timetable"
+        footer={
+          <>
+            <Button variant="secondary" size="compact" onClick={() => setRolloverOpen(false)}>
+              Cancel
+            </Button>
+            <Button
+              type="submit"
+              form="rollover-form"
+              size="compact"
+              disabled={savingRollover || !rolloverSourceId || !rolloverName.trim()}
+            >
+              {savingRollover ? 'Creating...' : 'Create semester'}
+            </Button>
+          </>
+        }
+      >
+        <form
+          id="rollover-form"
+          onSubmit={async (e) => {
+            e.preventDefault();
+            if (!rolloverSourceId || !rolloverName.trim()) return;
+            setSavingRollover(true);
+            setRolloverError(null);
+            try {
+              await onCreateSemester({
+                name: rolloverName.trim(),
+                start_date: rolloverStart || null,
+                end_date: rolloverEnd || null,
+                status: rolloverActivate ? 'active' : 'planned',
+                set_as_current: rolloverActivate,
+                copy_from_semester_id: rolloverSourceId,
+                copy_subject_ids: rolloverCopySubjects ? null : [],
+                copy_timetable: rolloverCopySubjects && rolloverCopyTimetable,
+                copy_assessments: true,
+              });
+              setRolloverOpen(false);
+            } catch (err: any) {
+              setRolloverError(err?.message || 'Failed to roll over semester.');
+            } finally {
+              setSavingRollover(false);
+            }
+          }}
+          className="space-y-4"
+        >
+          {rolloverError && (
+            <div
+              role="alert"
+              className="p-3 rounded-[14px] bg-[var(--risk-bg)] text-[var(--risk)] text-[13px] font-medium"
+            >
+              {rolloverError}
+            </div>
+          )}
+
+          <div>
+            <label
+              htmlFor="rollover-source-select"
+              className="block text-[13px] font-semibold text-[var(--ink-2)] mb-1.5"
+            >
+              Source semester
+            </label>
+            <select
+              id="rollover-source-select"
+              value={rolloverSourceId}
+              onChange={(e) => {
+                const nextId = Number(e.target.value);
+                setRolloverSourceId(nextId);
+                void loadRolloverPreview(nextId);
+              }}
+              className="w-full px-3.5 text-[14px] app-input"
+            >
+              {semesters.map((s) => (
+                <option key={s.id} value={s.id}>
+                  {s.name}
+                  {s.is_current ? ' (Current)' : s.status === 'archived' ? ' (Archived)' : ''}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div>
+            <label
+              htmlFor="rollover-name-input"
+              className="block text-[13px] font-semibold text-[var(--ink-2)] mb-1.5"
+            >
+              New semester name
+            </label>
+            <input
+              id="rollover-name-input"
+              type="text"
+              required
+              value={rolloverName}
+              onChange={(e) => setRolloverName(e.target.value)}
+              className="w-full px-3.5 text-[14px] app-input"
+            />
+          </div>
+
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label className="block text-[13px] font-semibold text-[var(--ink-2)] mb-1.5">
+                Start date
+              </label>
+              <DatePicker
+                value={rolloverStart}
+                onChange={setRolloverStart}
+                ariaLabel="Rollover start date"
+              />
+            </div>
+            <div>
+              <label className="block text-[13px] font-semibold text-[var(--ink-2)] mb-1.5">
+                End date
+              </label>
+              <DatePicker
+                value={rolloverEnd}
+                onChange={setRolloverEnd}
+                ariaLabel="Rollover end date"
+              />
+            </div>
+          </div>
+
+          <div className="space-y-2.5 pt-1">
+            <label className="flex items-start gap-3 p-3 rounded-[14px] bg-[var(--surface-soft)] border border-[var(--border)] cursor-pointer">
+              <input
+                type="checkbox"
+                checked={rolloverCopySubjects}
+                onChange={(e) => {
+                  const checked = e.target.checked;
+                  setRolloverCopySubjects(checked);
+                  if (!checked) setRolloverCopyTimetable(false);
+                }}
+                className="mt-0.5 w-4 h-4 accent-[var(--primary)]"
+              />
+              <div>
+                <div className="text-[13px] font-semibold text-[var(--ink)]">Copy subjects</div>
+                <div className="text-[12px] text-[var(--muted)]">
+                  Clones course definitions and remaps subject-specific assessment settings.
+                </div>
+              </div>
+            </label>
+
+            <label
+              className={`flex items-start gap-3 p-3 rounded-[14px] bg-[var(--surface-soft)] border border-[var(--border)] ${
+                rolloverCopySubjects ? 'cursor-pointer' : 'opacity-65 cursor-not-allowed'
+              }`}
+            >
+              <input
+                type="checkbox"
+                checked={rolloverCopySubjects && rolloverCopyTimetable}
+                disabled={!rolloverCopySubjects}
+                onChange={(e) => setRolloverCopyTimetable(e.target.checked)}
+                className="mt-0.5 w-4 h-4 accent-[var(--primary)]"
+              />
+              <div>
+                <div className="text-[13px] font-semibold text-[var(--ink)]">
+                  Copy timetable &amp; period schedule
+                </div>
+                <div className="text-[12px] text-[var(--muted)]">
+                  {rolloverCopySubjects
+                    ? 'Remaps weekly class slots and period timings to the new semester.'
+                    : 'Timetable entries require copied subjects. Enable "Copy subjects" first.'}
+                </div>
+              </div>
+            </label>
+
+            <label className="flex items-start gap-3 p-3 rounded-[14px] bg-[var(--surface-soft)] border border-[var(--border)] cursor-pointer">
+              <input
+                type="checkbox"
+                checked={rolloverActivate}
+                onChange={(e) => setRolloverActivate(e.target.checked)}
+                className="mt-0.5 w-4 h-4 accent-[var(--primary)]"
+              />
+              <div>
+                <div className="text-[13px] font-semibold text-[var(--ink)]">
+                  Set as current active semester
+                </div>
+                <div className="text-[12px] text-[var(--muted)]">
+                  Leave unchecked to keep your current semester active.
+                </div>
+              </div>
+            </label>
+          </div>
+
+          <div
+            aria-label="Rollover preview"
+            className="p-3.5 rounded-[14px] bg-[var(--surface-soft)] border border-[var(--border)] space-y-1.5 text-[12px]"
+          >
+            <div className="text-[12px] font-semibold uppercase tracking-[0.06em] text-[var(--muted)]">
+              Rollover Preview
+            </div>
+            {rolloverLoadingPreview ? (
+              <p className="text-[var(--muted)]">Loading preview...</p>
+            ) : rolloverPreview ? (
+              <>
+                <p className="text-[var(--ink)]">
+                  <strong>Academic rules:</strong>{' '}
+                  {rolloverPreview.regulation_profile_name
+                    ? `${rolloverPreview.regulation_profile_name}${
+                        rolloverPreview.regulation_version_label
+                          ? ` (${rolloverPreview.regulation_version_label})`
+                          : ''
+                      }`
+                    : 'Basic Mode'}
+                </p>
+                <p className="text-[var(--ink)]">
+                  <strong>Assessment setup:</strong> {rolloverPreview.assessment_schemes_count} scheme(s)
+                  {rolloverCopySubjects && rolloverPreview.subject_specific_schemes_count > 0
+                    ? ` (including ${rolloverPreview.subject_specific_schemes_count} subject override(s) remapped)`
+                    : ''}
+                </p>
+                <p className="text-[var(--ink)]">
+                  <strong>Subjects:</strong>{' '}
+                  {rolloverCopySubjects ? `${rolloverPreview.subjects_count} will be copied` : '0 (skipped)'}
+                </p>
+                <p className="text-[var(--ink)]">
+                  <strong>Timetable:</strong>{' '}
+                  {rolloverCopySubjects && rolloverCopyTimetable
+                    ? `${rolloverPreview.timetable_sessions_count} class slot(s), ${rolloverPreview.period_timings_count} period timing(s)`
+                    : '0 (skipped)'}
+                </p>
+                <p className="text-[var(--muted)] pt-1 border-t border-[var(--border)]">
+                  Excludes attendance, marks, grade attempts, official GPA/CGPA, and completed work.
+                </p>
+              </>
+            ) : (
+              <p className="text-[var(--muted)]">Select a source semester to preview.</p>
+            )}
           </div>
         </form>
       </Drawer>

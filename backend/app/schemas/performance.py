@@ -187,6 +187,19 @@ class SubjectResultUpdate(BaseModel):
         return _finite_round(v, 3)
 
 
+class BulkSubjectResultItem(BaseModel):
+    subject_id: int
+    action: Literal["upsert", "clear"] = "upsert"
+    result_id: Optional[int] = None
+    grade_letter: Optional[str] = Field(None, max_length=16)
+    grade_point: Optional[float] = None
+    outcome: Optional[Literal["passed", "failed", "unconfirmed"]] = None
+
+
+class BulkSubjectResultRequest(BaseModel):
+    items: List[BulkSubjectResultItem] = Field(..., min_length=1)
+
+
 class SubjectResultOut(BaseModel):
     id: int
     semester_id: int
@@ -477,6 +490,7 @@ class SemesterPerformanceSummaryOut(BaseModel):
     pending_results_count: int = 0
     blocked_incomplete: bool = False
     blocked_reason: Optional[str] = None
+    grade_mappings: List[Dict[str, Any]] = Field(default_factory=list)
     notes: List[str] = Field(default_factory=list)
 
 

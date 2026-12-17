@@ -33,10 +33,11 @@ import {
 import { AssessmentConfigEditor } from '../components/AssessmentConfigEditor';
 import { ConfirmModal } from '../components/ConfirmModal';
 import { getLocalIsoDate } from '../utils/date';
+import { PerformancePage } from './PerformancePage';
 
 const REGISTER_PAGE_SIZE = 25;
 
-export type ProgressTab = 'attendance' | 'marks' | 'trends';
+export type ProgressTab = 'attendance' | 'marks' | 'grades' | 'trends';
 
 interface ProgressPageProps {
   activeTab: ProgressTab;
@@ -52,6 +53,7 @@ interface ProgressPageProps {
   performanceSummary: SemesterPerformanceSummary | null;
   academicRecord: SemesterAcademicRecord | null;
   subjectResults: SubjectResult[];
+  gradesStatus: 'loading' | 'ready' | 'error';
   isReadOnly?: boolean;
   onNavigateToday: () => void;
   onCreateAttendance: (data: {
@@ -63,7 +65,7 @@ interface ProgressPageProps {
   onUpdateAttendance: (id: number, data: { status: AttendanceStatus }) => Promise<void>;
   onDeleteAttendance?: (id: number) => Promise<void>;
   onRefreshData: () => Promise<void>;
-  onNotify: (kind: 'success' | 'error', title: string, msg?: string) => void;
+  onNotify: (kind: 'success' | 'error' | 'info', title: string, msg?: string) => void;
 }
 
 export const ProgressPage: React.FC<ProgressPageProps> = ({
@@ -78,7 +80,9 @@ export const ProgressPage: React.FC<ProgressPageProps> = ({
   internalAssessments,
   assessmentBundle,
   performanceSummary,
+  academicRecord,
   subjectResults,
+  gradesStatus,
   isReadOnly = false,
   onNavigateToday,
   onCreateAttendance,
@@ -378,6 +382,7 @@ export const ProgressPage: React.FC<ProgressPageProps> = ({
           tabs={[
             { id: 'attendance', label: 'Attendance' },
             { id: 'marks', label: 'Marks' },
+            { id: 'grades', label: 'Grades' },
             { id: 'trends', label: 'Trends' },
           ]}
           activeId={activeTab}
@@ -913,7 +918,34 @@ export const ProgressPage: React.FC<ProgressPageProps> = ({
         </div>
       )}
 
-      {/* TAB 3: TRENDS (Performance + Insights) */}
+      {activeTab === 'grades' && (
+        !viewedSemester ? (
+          <EmptyNotice message="Select a semester to view grades." />
+        ) : gradesStatus === 'loading' ? (
+          <p role="status" className="text-sm text-txt-secondary">Loading grades…</p>
+        ) : gradesStatus === 'error' ? (
+          <EmptyNotice
+            message="Could not load grades for this semester."
+            actionLabel="Retry"
+            onAction={onRefreshData}
+          />
+        ) : (
+          <PerformancePage
+            key={viewedSemester.id}
+            semester={viewedSemester}
+            subjects={subjects}
+            summary={performanceSummary}
+            record={academicRecord}
+            results={subjectResults}
+            loading={false}
+            isReadOnly={isReadOnly}
+            onRefresh={onRefreshData}
+            onNotify={onNotify}
+          />
+        )
+      )}
+
+      {/* Trends */}
       {activeTab === 'trends' && (
         <div className="space-y-6">
           <div className="grid grid-cols-1 lg:grid-cols-[280px_1fr] gap-5 items-start">

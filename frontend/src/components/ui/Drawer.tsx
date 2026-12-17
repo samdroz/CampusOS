@@ -1,4 +1,5 @@
 import React, { useEffect, useRef } from 'react';
+import { createPortal } from 'react-dom';
 import { X } from 'lucide-react';
 
 interface DrawerProps {
@@ -80,7 +81,8 @@ export const Drawer: React.FC<DrawerProps> = ({
   const widthCls =
     size === 'wide' ? 'w-full sm:w-[760px] lg:w-[880px]' : 'w-full sm:w-[440px]';
 
-  return (
+  // Page transitions transform the page container. Mount the overlay outside it so fixed positioning uses the viewport.
+  return createPortal(
     <div
       className="fixed inset-0 z-50 flex justify-end bg-black/40 animate-backdrop-in"
       role="dialog"
@@ -114,7 +116,7 @@ export const Drawer: React.FC<DrawerProps> = ({
           </button>
         </div>
 
-        <div className="flex-1 overflow-y-auto px-6 py-5 space-y-4">{children}</div>
+        <div className="min-h-0 flex-1 overflow-y-auto px-6 py-5 space-y-4">{children}</div>
 
         {footer && (
           <div className="px-6 py-4 border-t border-[var(--border)] bg-[var(--surface)] flex items-center justify-end gap-3 shrink-0">
@@ -122,6 +124,7 @@ export const Drawer: React.FC<DrawerProps> = ({
           </div>
         )}
       </div>
-    </div>
+    </div>,
+    document.body
   );
 };

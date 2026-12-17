@@ -20,6 +20,7 @@ from backend.app.services.assessment_scheme_service import (
 )
 from backend.app.schemas.performance import (
     GpaTargetSimulatorOut,
+    BulkSubjectResultRequest,
     GpaTargetSimulatorRequest,
     InternalAssessmentCreate,
     InternalAssessmentOut,
@@ -34,7 +35,12 @@ from backend.app.schemas.performance import (
     SubjectResultOut,
     SubjectResultUpdate,
 )
-from backend.app.services.calculators.academic_rules import lookup_grade_mapping, resolve_subject_effective_rules, to_decimal
+from backend.app.services.calculators.academic_rules import (
+    AcademicRulesConfig,
+    lookup_grade_mapping,
+    resolve_subject_effective_rules,
+    to_decimal,
+)
 from backend.app.services.calculators.performance_predictor import (
     _deduplicate_cross_semester_attempts,
     compute_semester_performance,
@@ -298,6 +304,226 @@ def delete_subject_result(db: Session, result_id: int) -> None:
     ensure_semester_writable(sem)
     db.delete(row)
     db.commit()
+
+
+def _determine_bulk_rule_outcome(
+    rules: AcademicRulesConfig,
+    subject: Subject,
+    grade_letter: Optional[str],
+    grade_point: Optional[float],
+) -> Optional[bool]:
+    resolve_subject_effective_rules(
+        rules,
+        subject.category or "theory",
+        parse_subject_override(subject.rule_override_json),
+    )
+    mappings = rules.grading_scale.grade_mappings
+    if not mappings:
+        return None
+    if grade_letter:
+        matched = lookup_grade_mapping(rules, grade_letter=grade_letter)
+        if matched is not None:
+            return bool(matched.is_passing)
+        return None
+    if grade_point is not None:
+        gp_matches = [gm for gm in mappings if abs(float(gm.grade_point) - float(grade_point)) <= 1e-6]
+        if gp_matches:
+            flags = {bool(gm.is_passing) for gm in gp_matches}
+            if len(flags) == 1:
+                return next(iter(flags))
+    return None
+
+
+def _apply_explicit_outcome(outcome: str) -> tuple[Optional[bool], str]:
+    if outcome == "passed":
+        return True, "passed"
+    if outcome == "failed":
+        return False, "failed"
+    return None, "pending"
+
+
+def bulk_save_subject_results(
+    db: Session, semester_id: int, data: BulkSubjectResultRequest
+) -> List[SubjectResultOut]:
+    import math
+
+    sem = resolve_semester(db, semester_id, create_if_missing=False)
+    if not sem:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Semester not found")
+    ensure_semester_writable(sem)
+
+    rules, _, _ = resolve_semester_rules(sem)
+    subjects_by_id = {
+        s.id: s
+        for s in db.query(Subject).filter(Subject.semester_id == sem.id).all()
+    }
+    existing_results_by_id = {
+        r.id: r
+        for r in db.query(SubjectResult).filter(SubjectResult.semester_id == sem.id).all()
+    }
+
+    row_errors: List[Dict[str, object]] = []
+    resolved_rule_outcomes: Dict[int, Optional[bool]] = {}
+    for idx, item in enumerate(data.items):
+        if item.subject_id not in subjects_by_id:
+            row_errors.append({
+                "index": idx,
+                "subject_id": item.subject_id,
+                "field": "subject_id",
+                "message": "Subject does not belong to this semester.",
+            })
+            continue
+
+        subj = subjects_by_id[item.subject_id]
+        existing: Optional[SubjectResult] = None
+        if item.result_id is not None:
+            existing = existing_results_by_id.get(item.result_id)
+            if not existing or existing.subject_id != item.subject_id:
+                row_errors.append({
+                    "index": idx,
+                    "subject_id": item.subject_id,
+                    "field": "result_id",
+                    "message": "Selected attempt does not belong to this subject and semester.",
+                })
+                continue
+
+        if item.action == "clear":
+            if item.result_id is None:
+                row_errors.append({
+                    "index": idx,
+                    "subject_id": item.subject_id,
+                    "field": "result_id",
+                    "message": "Clearing a grade requires selecting an existing recorded attempt.",
+                })
+            continue
+
+        # action == "upsert"
+        clean_letter = item.grade_letter.strip() if isinstance(item.grade_letter, str) else None
+        if clean_letter == "":
+            clean_letter = None
+        if item.grade_point is not None:
+            if not math.isfinite(item.grade_point) or item.grade_point < 0.0 or item.grade_point > 1000.0:
+                row_errors.append({
+                    "index": idx,
+                    "subject_id": item.subject_id,
+                    "field": "grade_point",
+                    "message": "Grade points must be between 0 and 1000.",
+                })
+                continue
+        if clean_letter is None and item.grade_point is None:
+            row_errors.append({
+                "index": idx,
+                "subject_id": item.subject_id,
+                "field": "grade_letter",
+                "message": "Enter a grade letter or grade points, or use Clear to remove a recorded grade.",
+            })
+            continue
+
+        rule_outcome = _determine_bulk_rule_outcome(rules, subj, clean_letter, item.grade_point)
+        resolved_rule_outcomes[idx] = rule_outcome
+
+        if item.outcome is not None and rule_outcome is not None:
+            if (item.outcome == "passed" and rule_outcome is False) or (
+                item.outcome == "failed" and rule_outcome is True
+            ):
+                row_errors.append({
+                    "index": idx,
+                    "subject_id": item.subject_id,
+                    "field": "outcome",
+                    "message": f"Selected outcome ({item.outcome}) conflicts with configured grading rules.",
+                })
+                continue
+
+        if existing is not None and item.outcome is None and rule_outcome is not None:
+            existing_is_pass: Optional[bool] = (
+                True
+                if (existing.is_passed is True or existing.result_status == "passed")
+                else (
+                    False
+                    if (existing.is_passed is False or existing.result_status == "failed")
+                    else None
+                )
+            )
+            if existing_is_pass is not None and existing_is_pass != rule_outcome:
+                row_errors.append({
+                    "index": idx,
+                    "subject_id": item.subject_id,
+                    "field": "outcome",
+                    "message": "New grade conflicts with this attempt's existing outcome under configured rules. Select Passed or Failed to resolve.",
+                })
+                continue
+
+    if row_errors:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail={
+                "message": row_errors[0]["message"],
+                "row_errors": row_errors,
+            },
+        )
+
+    try:
+        max_attempt_by_subject: Dict[int, int] = {}
+        for r in existing_results_by_id.values():
+            cur_max = max_attempt_by_subject.get(r.subject_id, 0)
+            if r.attempt_number > cur_max:
+                max_attempt_by_subject[r.subject_id] = r.attempt_number
+
+        for idx, item in enumerate(data.items):
+            if item.action == "clear":
+                row = existing_results_by_id[item.result_id]  # type: ignore[index]
+                row.grade_letter = None
+                row.grade_point = None
+                row.updated_at = datetime.utcnow()
+                continue
+
+            clean_letter = item.grade_letter.strip() if isinstance(item.grade_letter, str) else None
+            if clean_letter == "":
+                clean_letter = None
+            rule_outcome = resolved_rule_outcomes.get(idx)
+
+            if item.result_id is not None:
+                row = existing_results_by_id[item.result_id]
+                row.grade_letter = clean_letter
+                row.grade_point = item.grade_point
+                row.is_official = True
+                if item.outcome is not None:
+                    row.is_passed, row.result_status = _apply_explicit_outcome(item.outcome)
+                row.updated_at = datetime.utcnow()
+            else:
+                subj = subjects_by_id[item.subject_id]
+                next_attempt = max_attempt_by_subject.get(subj.id, 0) + 1
+                max_attempt_by_subject[subj.id] = next_attempt
+                if item.outcome is not None:
+                    is_passed_val, status_val = _apply_explicit_outcome(item.outcome)
+                elif rule_outcome is True:
+                    is_passed_val, status_val = True, "passed"
+                elif rule_outcome is False:
+                    is_passed_val, status_val = False, "failed"
+                else:
+                    is_passed_val, status_val = None, "pending"
+
+                row = SubjectResult(
+                    semester_id=sem.id,
+                    subject_id=subj.id,
+                    attempt_number=next_attempt,
+                    attempt_type="regular",
+                    credits=float(subj.credits),
+                    grade_letter=clean_letter,
+                    grade_point=item.grade_point,
+                    is_passed=is_passed_val,
+                    is_absent=False,
+                    is_official=True,
+                    result_status=status_val,
+                )
+                db.add(row)
+
+        db.commit()
+    except Exception:
+        db.rollback()
+        raise
+
+    return list_subject_results(db, semester_id=sem.id)
 
 
 # ===================== INTERNAL ASSESSMENTS =====================

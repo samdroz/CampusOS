@@ -12,6 +12,7 @@ from backend.app.schemas.performance import (
     AssessmentSchemeUpsert,
     AssessmentTemplateSaveRequest,
     GpaTargetSimulatorOut,
+    BulkSubjectResultRequest,
     GpaTargetSimulatorRequest,
     InternalAssessmentCreate,
     InternalAssessmentOut,
@@ -38,6 +39,7 @@ from backend.app.services.performance_service import (
     create_internal_assessment,
     create_subject_result,
     delete_internal_assessment,
+    bulk_save_subject_results,
     delete_subject_result,
     get_semester_academic_record,
     get_semester_internal_breakdowns,
@@ -120,6 +122,19 @@ def put_subject_result(
 def delete_result(result_id: int, db: Session = Depends(get_db)):
     delete_subject_result(db, result_id)
     return None
+
+
+@router.post(
+    "/semesters/{semester_id}/results/bulk",
+    response_model=List[SubjectResultOut],
+    dependencies=[Depends(verify_csrf_protection)],
+)
+def bulk_save_results(
+    semester_id: int,
+    data: BulkSubjectResultRequest,
+    db: Session = Depends(get_db),
+):
+    return bulk_save_subject_results(db, semester_id, data)
 
 
 @router.get("/assessments", response_model=List[InternalAssessmentOut])

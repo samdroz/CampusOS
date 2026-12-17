@@ -9,14 +9,18 @@ from sqlalchemy.orm import Session
 from backend.app.models.models import (
     AcademicRegulationProfile,
     AcademicRegulationVersion,
+    AssessmentComponent,
+    AssessmentScheme,
     Assignment,
     AttendanceRecord,
     CalendarEvent,
     ClassSession,
     Exam,
     Note,
+    PeriodTiming,
     Semester,
     SemesterAcademicRecord,
+    SemesterScheduleDay,
     StudentProfile,
     Subject,
 )
@@ -260,6 +264,85 @@ def _sync_semester_official_record(
         rec.updated_at = datetime.utcnow()
 
 
+def get_semester_rollover_preview(db: Session, semester_id: int) -> dict:
+    source_sem = db.query(Semester).filter(Semester.id == semester_id).first()
+    if not source_sem:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"Source semester {semester_id} not found",
+        )
+
+    reg_profile_name = None
+    reg_version_label = None
+    if source_sem.regulation_version_id is not None:
+        ver = (
+            db.query(AcademicRegulationVersion)
+            .filter(AcademicRegulationVersion.id == source_sem.regulation_version_id)
+            .first()
+        )
+        if ver:
+            reg_version_label = ver.version_label
+            prof = (
+                db.query(AcademicRegulationProfile)
+                .filter(AcademicRegulationProfile.id == ver.profile_id)
+                .first()
+            )
+            if prof:
+                reg_profile_name = prof.name
+
+    subjects = (
+        db.query(Subject)
+        .filter(Subject.semester_id == source_sem.id)
+        .order_by(Subject.id.asc())
+        .all()
+    )
+    subject_ids = [s.id for s in subjects]
+    sessions_count = (
+        db.query(func.count(ClassSession.id))
+        .filter(ClassSession.subject_id.in_(subject_ids))
+        .scalar()
+        or 0
+        if subject_ids
+        else 0
+    )
+    timings_count = (
+        db.query(func.count(PeriodTiming.id))
+        .filter(PeriodTiming.semester_id == source_sem.id)
+        .scalar()
+        or 0
+    )
+    schemes = (
+        db.query(AssessmentScheme)
+        .filter(AssessmentScheme.semester_id == source_sem.id)
+        .all()
+    )
+    subject_specific_count = sum(1 for s in schemes if s.subject_id is not None)
+
+    return {
+        "source_semester_id": source_sem.id,
+        "source_semester_name": source_sem.name,
+        "regulation_version_id": source_sem.regulation_version_id,
+        "regulation_profile_name": reg_profile_name,
+        "regulation_version_label": reg_version_label,
+        "subjects": [
+            {
+                "id": s.id,
+                "name": s.name,
+                "code": s.code,
+                "credits": float(s.credits),
+                "category": s.category or "core",
+                "subject_type": s.subject_type or "theory",
+            }
+            for s in subjects
+        ],
+        "subjects_count": len(subjects),
+        "timetable_sessions_count": int(sessions_count),
+        "period_timings_count": int(timings_count),
+        "assessment_schemes_count": len(schemes),
+        "subject_specific_schemes_count": int(subject_specific_count),
+    }
+
+
 def create_semester(db: Session, data: SemesterCreate) -> Semester:
     if data.status == "archived" and data.set_as_current:
         raise HTTPException(
@@ -267,45 +350,7 @@ def create_semester(db: Session, data: SemesterCreate) -> Semester:
             detail="An archived semester cannot be set as the current active semester.",
         )
 
-    if data.regulation_version_id is not None:
-        _validate_regulation_version(db, data.regulation_version_id)
-
-    existing_current = get_active_semester(db)
-    should_be_current = data.set_as_current or (existing_current is None and data.status == "active")
-
-    if should_be_current:
-        db.query(Semester).filter(Semester.is_current == True).update({"is_current": False})
-        db.flush()
-
-    sem = Semester(
-        name=data.name.strip(),
-        semester_number=data.semester_number,
-        academic_year=data.academic_year.strip() if data.academic_year else None,
-        start_date=data.start_date,
-        end_date=data.end_date,
-        status=data.status,
-        is_current=should_be_current,
-        is_historical_only=data.is_historical_only,
-        regulation_version_id=data.regulation_version_id,
-        notes=data.notes,
-        archived_at=datetime.utcnow() if data.status == "archived" else None,
-    )
-    if sem.status == "archived" and sem.regulation_version_id is not None:
-        ver = _validate_regulation_version(db, sem.regulation_version_id)
-        if ver:
-            ver.is_locked = True
-    db.add(sem)
-    db.flush()
-    _sync_semester_official_record(
-        db,
-        sem.id,
-        data.official_gpa,
-        data.official_credits,
-        data.is_historical_only,
-    )
-
-    # Selective template copying: ONLY subject definitions and optionally timetable slots.
-    # Never copies attendance, exams, marks, or assignment completion records.
+    source_sem: Optional[Semester] = None
     if data.copy_from_semester_id is not None:
         source_sem = db.query(Semester).filter(Semester.id == data.copy_from_semester_id).first()
         if not source_sem:
@@ -313,58 +358,203 @@ def create_semester(db: Session, data: SemesterCreate) -> Semester:
                 status_code=status.HTTP_404_NOT_FOUND,
                 detail=f"Source semester {data.copy_from_semester_id} not found for copying",
             )
-        subj_query = db.query(Subject).filter(Subject.semester_id == source_sem.id)
-        if data.copy_subject_ids is not None:
-            if len(data.copy_subject_ids) == 0:
-                source_subjects = []
-            else:
-                subj_query = subj_query.filter(Subject.id.in_(data.copy_subject_ids))
-                source_subjects = subj_query.all()
-        else:
-            source_subjects = subj_query.all()
-
-        old_to_new_subj: Dict[int, int] = {}
-        for src in source_subjects:
-            cloned = Subject(
-                semester_id=sem.id,
-                name=src.name,
-                code=src.code,
-                description=src.description,
-                color=src.color,
-                instructor=src.instructor,
-                credits=src.credits,
-                category=src.category,
-                rule_override_json=src.rule_override_json,
+        if data.copy_timetable and data.copy_subject_ids is not None and len(data.copy_subject_ids) == 0:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Cannot copy timetable without copying subjects.",
             )
-            db.add(cloned)
+
+    effective_reg_version_id = (
+        data.regulation_version_id
+        if data.regulation_version_id is not None
+        else (source_sem.regulation_version_id if source_sem else None)
+    )
+    if effective_reg_version_id is not None:
+        _validate_regulation_version(db, effective_reg_version_id)
+
+    try:
+        existing_current = get_active_semester(db)
+        should_be_current = data.set_as_current or (existing_current is None and data.status == "active")
+
+        if should_be_current:
+            db.query(Semester).filter(Semester.is_current == True).update({"is_current": False})
             db.flush()
-            old_to_new_subj[src.id] = cloned.id
 
-        if data.copy_timetable and old_to_new_subj:
-            src_sessions = (
-                db.query(ClassSession)
-                .filter(ClassSession.subject_id.in_(list(old_to_new_subj.keys())))
-                .all()
-            )
-            for sess in src_sessions:
-                db.add(
-                    ClassSession(
-                        subject_id=old_to_new_subj[sess.subject_id],
-                        day_of_week=sess.day_of_week,
-                        start_time=sess.start_time,
-                        end_time=sess.end_time,
-                        room=sess.room,
-                        instructor=sess.instructor,
-                        session_type=sess.session_type,
-                    )
+        sem = Semester(
+            name=data.name.strip(),
+            semester_number=data.semester_number,
+            academic_year=data.academic_year.strip() if data.academic_year else None,
+            start_date=data.start_date,
+            end_date=data.end_date,
+            status=data.status,
+            is_current=should_be_current,
+            is_historical_only=data.is_historical_only,
+            regulation_version_id=effective_reg_version_id,
+            notes=data.notes,
+            archived_at=datetime.utcnow() if data.status == "archived" else None,
+        )
+        if sem.status == "archived" and sem.regulation_version_id is not None:
+            ver = _validate_regulation_version(db, sem.regulation_version_id)
+            if ver:
+                ver.is_locked = True
+        db.add(sem)
+        db.flush()
+        _sync_semester_official_record(
+            db,
+            sem.id,
+            data.official_gpa,
+            data.official_credits,
+            data.is_historical_only,
+        )
+
+        # Selective rollover copying: subject definitions, assessment setup, and optionally timetable/schedule.
+        # Never copies attendance, marks, grade attempts, official GPA/CGPA, exams, assignments, or notes.
+        if source_sem is not None:
+            subj_query = db.query(Subject).filter(Subject.semester_id == source_sem.id)
+            if data.copy_subject_ids is not None:
+                if len(data.copy_subject_ids) == 0:
+                    source_subjects = []
+                else:
+                    subj_query = subj_query.filter(Subject.id.in_(data.copy_subject_ids))
+                    source_subjects = subj_query.all()
+            else:
+                source_subjects = subj_query.all()
+
+            old_to_new_subj: Dict[int, int] = {}
+            for src in source_subjects:
+                cloned = Subject(
+                    semester_id=sem.id,
+                    name=src.name,
+                    code=src.code,
+                    short_name=src.short_name,
+                    subject_type=src.subject_type,
+                    description=src.description,
+                    color=src.color,
+                    instructor=src.instructor,
+                    credits=src.credits,
+                    category=src.category,
+                    rule_override_json=src.rule_override_json,
+                    attendance_target_override=src.attendance_target_override,
                 )
+                db.add(cloned)
+                db.flush()
+                old_to_new_subj[src.id] = cloned.id
 
-    if should_be_current:
-        sync_profile_semester_compat(db, sem)
+            if data.copy_assessments:
+                src_schemes = (
+                    db.query(AssessmentScheme)
+                    .filter(AssessmentScheme.semester_id == source_sem.id)
+                    .all()
+                )
+                for src_scheme in src_schemes:
+                    mapped_subject_id: Optional[int] = None
+                    if src_scheme.subject_id is not None:
+                        if src_scheme.subject_id not in old_to_new_subj:
+                            continue
+                        mapped_subject_id = old_to_new_subj[src_scheme.subject_id]
 
-    db.commit()
-    db.refresh(sem)
-    return sem
+                    copied_scheme = AssessmentScheme(
+                        semester_id=sem.id,
+                        subject_category=src_scheme.subject_category,
+                        subject_id=mapped_subject_id,
+                        calculation_method=src_scheme.calculation_method,
+                        best_n_count=src_scheme.best_n_count,
+                        final_max_marks=src_scheme.final_max_marks,
+                        rounding_mode=src_scheme.rounding_mode,
+                        min_passing_marks=src_scheme.min_passing_marks,
+                        manual_final_only=src_scheme.manual_final_only,
+                    )
+                    db.add(copied_scheme)
+                    db.flush()
+
+                    src_components = (
+                        db.query(AssessmentComponent)
+                        .filter(AssessmentComponent.scheme_id == src_scheme.id)
+                        .order_by(AssessmentComponent.sort_order.asc(), AssessmentComponent.id.asc())
+                        .all()
+                    )
+                    for comp in src_components:
+                        db.add(
+                            AssessmentComponent(
+                                scheme_id=copied_scheme.id,
+                                name=comp.name,
+                                component_type=comp.component_type,
+                                max_marks=comp.max_marks,
+                                weight=comp.weight,
+                                is_required=comp.is_required,
+                                is_included=comp.is_included,
+                                is_enabled=comp.is_enabled,
+                                is_archived=comp.is_archived,
+                                sort_order=comp.sort_order,
+                            )
+                        )
+
+            if data.copy_timetable:
+                if not old_to_new_subj:
+                    raise HTTPException(
+                        status_code=status.HTTP_400_BAD_REQUEST,
+                        detail="Cannot copy timetable without copying subjects.",
+                    )
+                src_sessions = (
+                    db.query(ClassSession)
+                    .filter(ClassSession.subject_id.in_(list(old_to_new_subj.keys())))
+                    .all()
+                )
+                for sess in src_sessions:
+                    db.add(
+                        ClassSession(
+                            subject_id=old_to_new_subj[sess.subject_id],
+                            day_of_week=sess.day_of_week,
+                            start_time=sess.start_time,
+                            end_time=sess.end_time,
+                            room=sess.room,
+                            instructor=sess.instructor,
+                            session_type=sess.session_type,
+                        )
+                    )
+
+                src_timings = (
+                    db.query(PeriodTiming)
+                    .filter(PeriodTiming.semester_id == source_sem.id)
+                    .order_by(PeriodTiming.sort_order.asc(), PeriodTiming.id.asc())
+                    .all()
+                )
+                for t in src_timings:
+                    db.add(
+                        PeriodTiming(
+                            semester_id=sem.id,
+                            day_of_week=t.day_of_week,
+                            label=t.label,
+                            start_time=t.start_time,
+                            end_time=t.end_time,
+                            kind=t.kind,
+                            sort_order=t.sort_order,
+                        )
+                    )
+
+                src_days = (
+                    db.query(SemesterScheduleDay)
+                    .filter(SemesterScheduleDay.semester_id == source_sem.id)
+                    .all()
+                )
+                for d in src_days:
+                    db.add(
+                        SemesterScheduleDay(
+                            semester_id=sem.id,
+                            day_of_week=d.day_of_week,
+                            is_non_teaching=d.is_non_teaching,
+                        )
+                    )
+
+        if should_be_current:
+            sync_profile_semester_compat(db, sem)
+
+        db.commit()
+        db.refresh(sem)
+        return sem
+    except Exception:
+        db.rollback()
+        raise
 
 
 def update_semester(db: Session, semester_id: int, data: SemesterUpdate) -> Semester:

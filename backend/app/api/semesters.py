@@ -12,6 +12,7 @@ from backend.app.schemas.schemas import (
     SemesterMilestoneOut,
     SemesterMilestoneUpdate,
     SemesterOut,
+    SemesterRolloverPreviewOut,
     SemesterUpdate,
 )
 from backend.app.services import semester_service
@@ -52,6 +53,11 @@ def create_semester(
 def get_semester(semester_id: int, db: Session = Depends(get_db)):
     sem = semester_service.resolve_semester(db, semester_id)
     return semester_service.semester_to_out(db, sem)
+
+
+@router.get("/{semester_id}/rollover-preview", response_model=SemesterRolloverPreviewOut)
+def get_semester_rollover_preview(semester_id: int, db: Session = Depends(get_db)):
+    return semester_service.get_semester_rollover_preview(db, semester_id)
 
 
 @router.put("/{semester_id}", response_model=SemesterOut)

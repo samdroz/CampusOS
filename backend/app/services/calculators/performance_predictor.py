@@ -624,6 +624,7 @@ def compute_semester_performance(
         pending_results_count=pending_count,
         blocked_incomplete=blocked_incomplete,
         blocked_reason=blocked_reason,
+        grade_mappings=[gm.model_dump() for gm in rules.grading_scale.grade_mappings],
         notes=notes,
     )
 

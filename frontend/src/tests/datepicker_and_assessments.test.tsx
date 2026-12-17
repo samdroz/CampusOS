@@ -162,6 +162,7 @@ describe('DatePicker Viewport-Aware Portal & Dynamic Assessment Table', () => {
         performanceSummary={null}
         academicRecord={null}
         subjectResults={[]}
+        gradesStatus="ready"
         onNavigateToday={vi.fn()}
         onCreateAttendance={vi.fn()}
         onUpdateAttendance={vi.fn()}
