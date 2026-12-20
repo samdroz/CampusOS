@@ -234,7 +234,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
     { id: 'rules', label: 'Academic Rules', desc: 'Grading, GPA & pass rules', icon: Scale },
     { id: 'preferences', label: 'Preferences', desc: 'Week start & motion', icon: Sliders },
     { id: 'backup', label: 'Backup & Recovery', desc: 'Snapshots, history & export', icon: HardDrive },
-    { id: 'about', label: 'About CampusOS', desc: 'Version 1.2.2 · Offline-first', icon: Info },
+    { id: 'about', label: 'About CampusOS', desc: 'Version 1.2.4 · Offline-first', icon: Info },
   ];
 
   const displayName = studentName?.trim() || 'Student';

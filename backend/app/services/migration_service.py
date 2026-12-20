@@ -12,7 +12,7 @@ from sqlalchemy.engine import Engine
 
 from backend.app.core.database import Base
 
-CURRENT_SCHEMA_VERSION = 9
+CURRENT_SCHEMA_VERSION = 10
 
 MIGRATION_CHECKSUM_001 = hashlib.sha256(b"001_v1_1_0_academic_lifecycle").hexdigest()
 MIGRATION_CHECKSUM_002 = hashlib.sha256(b"002_v1_1_0_academic_rules").hexdigest()
@@ -23,6 +23,7 @@ MIGRATION_CHECKSUM_006 = hashlib.sha256(b"006_v1_2_0_design_overhaul").hexdigest
 MIGRATION_CHECKSUM_007 = hashlib.sha256(b"007_profile_avatar_customisation").hexdigest()
 MIGRATION_CHECKSUM_008 = hashlib.sha256(b"008_customisable_timetable_schedule").hexdigest()
 MIGRATION_CHECKSUM_009 = hashlib.sha256(b"009_customisable_internal_assessments").hexdigest()
+MIGRATION_CHECKSUM_010 = hashlib.sha256(b"010_subject_code_and_type").hexdigest()
 MIGRATION_CHECKSUMS: Dict[int, str] = {
     1: MIGRATION_CHECKSUM_001,
     2: MIGRATION_CHECKSUM_002,
@@ -33,6 +34,7 @@ MIGRATION_CHECKSUMS: Dict[int, str] = {
     7: MIGRATION_CHECKSUM_007,
     8: MIGRATION_CHECKSUM_008,
     9: MIGRATION_CHECKSUM_009,
+    10: MIGRATION_CHECKSUM_010,
 }
 
 
@@ -292,6 +294,10 @@ def _verify_v110_schema_and_integrity(conn: sqlite3.Connection) -> int:
     if "total_semesters" not in prof_cols:
         raise MigrationError("student_profile table is missing total_semesters column")
 
+    keys = _subject_unique_keys(conn)
+    if ("semester_id", "code", "subject_type") not in keys or ("semester_id", "code") in keys:
+        raise MigrationError("subjects table is missing the code/type uniqueness constraint")
+
     # Verify foreign key integrity
     fk_errors = conn.execute("PRAGMA foreign_key_check").fetchall()
     if fk_errors:
@@ -329,6 +335,7 @@ def _record_all_baseline_migrations(conn: sqlite3.Connection) -> None:
         (7, "007_profile_avatar_customisation", MIGRATION_CHECKSUM_007),
         (8, "008_customisable_timetable_schedule", MIGRATION_CHECKSUM_008),
         (9, "009_customisable_internal_assessments", MIGRATION_CHECKSUM_009),
+        (10, "010_subject_code_and_type", MIGRATION_CHECKSUM_010),
     ):
         conn.execute(
             """
@@ -1940,6 +1947,56 @@ def _apply_009_customisable_assessments(
         raise
 
 
+
+def _subject_unique_keys(conn: sqlite3.Connection) -> set:
+    return {
+        tuple(col[2] for col in conn.execute("PRAGMA index_info(" + '"' + row[1].replace('"', '""') + '")'))
+        for row in conn.execute("PRAGMA index_list(subjects)")
+        if row[2] and not row[4]
+    }
+
+
+def _apply_010_subject_code_and_type(conn: sqlite3.Connection, pre_step_hook=None) -> None:
+    """Rebuild the subjects table inside the existing migration transaction.
+    Child foreign keys continue to reference the original table name and IDs.
+    """
+    keys = _subject_unique_keys(conn)
+    if ("semester_id", "code") in keys or ("semester_id", "code", "subject_type") not in keys:
+        conn.execute("""
+            CREATE TABLE subjects_v10 (
+                id INTEGER PRIMARY KEY,
+                semester_id INTEGER NOT NULL REFERENCES semesters(id) ON DELETE CASCADE,
+                name VARCHAR(120) NOT NULL,
+                code VARCHAR(30) NOT NULL,
+                short_name VARCHAR(24),
+                subject_type VARCHAR(20) NOT NULL DEFAULT 'theory',
+                description TEXT,
+                color VARCHAR(20) NOT NULL DEFAULT '#6366F1',
+                instructor VARCHAR(120),
+                credits FLOAT NOT NULL DEFAULT 3.0,
+                category VARCHAR(60) NOT NULL DEFAULT 'theory',
+                rule_override_json TEXT,
+                attendance_target_override FLOAT,
+                created_at DATETIME NOT NULL,
+                updated_at DATETIME NOT NULL,
+                CONSTRAINT uq_subject_semester_code_type UNIQUE (semester_id, code, subject_type)
+            )
+        """)
+        columns = "id, semester_id, name, code, short_name, subject_type, description, color, instructor, credits, category, rule_override_json, attendance_target_override, created_at, updated_at"
+        conn.execute(f"INSERT INTO subjects_v10 ({columns}) SELECT {columns} FROM subjects")
+        conn.execute("DROP TABLE subjects")
+        conn.execute("ALTER TABLE subjects_v10 RENAME TO subjects")
+        for column in ("id", "semester_id", "code"):
+            conn.execute(f"CREATE INDEX ix_subjects_{column} ON subjects ({column})")
+
+    if pre_step_hook:
+        pre_step_hook("before_record_version_10")
+    conn.execute(
+        "INSERT INTO schema_migrations (version, name, checksum, applied_at) VALUES (10, ?, ?, ?)",
+        ("010_subject_code_and_type", MIGRATION_CHECKSUM_010, datetime.utcnow().isoformat()),
+    )
+
+
 def _acquire_locked_backup_and_txn(
     db_path: Path,
     backup_dir: Optional[Path] = None,
@@ -2181,9 +2238,13 @@ def ensure_database_migrated(
                     mig_conn,
                     pre_step_hook=pre_step_hook,
                     in_transaction=True,
-                    commit=True,
+                    commit=False,
                 )
+            if current_version < 10:
+                _apply_010_subject_code_and_type(mig_conn, pre_step_hook)
             version = _verify_v110_schema_and_integrity(mig_conn)
+            mig_conn.execute("COMMIT")
+            mig_conn.execute("PRAGMA foreign_keys=ON")
         except Exception as exc:
             # Verify whether transactional ROLLBACK restored DB cleanly; only fall back to
             # file restore if ROLLBACK itself left an inconsistent/corrupt database.

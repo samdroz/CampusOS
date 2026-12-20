@@ -2,6 +2,23 @@
 
 All notable changes to **CampusOS** are documented in this file.
 
+## [1.2.4] — Subject Management Update (2026-12-20)
+
+### Added
+- Persistent subject sorting by name, course code and numeric credits, in both directions.
+- Theory/lab type labels on subject cards and detail views.
+- One theory and one lab may share a course code within the same semester; duplicates of the same type remain prohibited.
+
+### Fixed
+- Edit Subject now opens immediately from the subject detail view instead of appearing after navigating back.
+- Zero-credit and fractional-credit subjects save accurately; faculty can be cleared.
+- Full backup and semester export/import preserve subject type and short name, and reject ambiguous code-only links instead of attaching them to the wrong record.
+- SQLite migration 010 safely replaces code-only uniqueness with code/type uniqueness, keeping subject IDs and linked academic records intact.
+
+## [1.2.3] — Semester Rollover & Official Grades (2026-12-17)
+
+- Added semester rollover and bulk official-grade entry with preservation of existing records.
+
 ## [1.2.2] — Sidebar Redesign and Global UI Refinement (2026-12-16)
 
 ### Added

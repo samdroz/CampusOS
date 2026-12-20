@@ -120,6 +120,8 @@ def export_all_data(db: Session) -> Dict[str, Any]:
                 "semester_id": s.semester_id,
                 "name": s.name,
                 "code": s.code,
+                "short_name": s.short_name,
+                "subject_type": s.subject_type,
                 "description": s.description,
                 "color": s.color,
                 "instructor": s.instructor,
@@ -341,10 +343,10 @@ def export_all_data(db: Session) -> Dict[str, Any]:
 def _resolve_subject_id_for_import(
     item: Dict[str, Any],
     old_subj_id_to_new: Dict[int, int],
-    sem_code_to_new_subj_id: Dict[tuple[int, str], int],
+    sem_code_to_new_subj_id: Dict[tuple[int, str], Optional[int]],
     old_sem_id_to_new: Dict[int, int],
     default_new_sem_id: int,
-    fallback_code_to_new: Dict[str, int],
+    fallback_code_to_new: Dict[str, Optional[int]],
 ) -> Optional[int]:
     old_sid = item.get("subject_id")
     if old_sid is not None and old_sid in old_subj_id_to_new:
@@ -355,14 +357,19 @@ def _resolve_subject_id_for_import(
         return None
 
     old_sem_id = item.get("semester_id")
+    def unambiguous(mapping, key):
+        if key in mapping and mapping[key] is None:
+            raise ValueError(f"Ambiguous subject code '{code}'; a subject ID is required.")
+        return mapping.get(key)
+
     if old_sem_id is not None and old_sem_id in old_sem_id_to_new:
         target_sem_id = old_sem_id_to_new[old_sem_id]
-        return sem_code_to_new_subj_id.get((target_sem_id, code))
+        return unambiguous(sem_code_to_new_subj_id, (target_sem_id, code))
 
     if (default_new_sem_id, code) in sem_code_to_new_subj_id:
-        return sem_code_to_new_subj_id[(default_new_sem_id, code)]
+        return unambiguous(sem_code_to_new_subj_id, (default_new_sem_id, code))
 
-    return fallback_code_to_new.get(code)
+    return unambiguous(fallback_code_to_new, code)
 
 
 def import_all_data(
@@ -406,8 +413,8 @@ def import_all_data(
         old_assign_id_to_new: Dict[int, int] = {}
         old_exam_id_to_new: Dict[int, int] = {}
         old_result_id_to_new: Dict[int, int] = {}
-        sem_code_to_new_subj_id: Dict[tuple[int, str], int] = {}
-        fallback_code_to_new: Dict[str, int] = {}
+        sem_code_to_new_subj_id: Dict[tuple[int, str], Optional[int]] = {}
+        fallback_code_to_new: Dict[str, Optional[int]] = {}
 
         counts = {
             "regulation_profiles": 0,
@@ -562,6 +569,8 @@ def import_all_data(
                 semester_id=sem_id,
                 name=s_data["name"],
                 code=code,
+                short_name=s_data.get("short_name"),
+                subject_type=s_data.get("subject_type", "theory"),
                 description=s_data.get("description"),
                 color=s_data.get("color", "#6366F1"),
                 instructor=s_data.get("instructor"),
@@ -574,8 +583,8 @@ def import_all_data(
             db.flush()
             if s_data.get("id") is not None:
                 old_subj_id_to_new[int(s_data["id"])] = subject.id
-            sem_code_to_new_subj_id[(sem_id, code)] = subject.id
-            fallback_code_to_new[code] = subject.id
+            sem_code_to_new_subj_id[(sem_id, code)] = None if (sem_id, code) in sem_code_to_new_subj_id else subject.id
+            fallback_code_to_new[code] = None if code in fallback_code_to_new else subject.id
             counts["subjects"] += 1
 
         # 3. Class Sessions
@@ -1589,6 +1598,8 @@ def export_semester_package(db: Session, semester_id: int) -> Dict[str, Any]:
                 "id": s.id,
                 "name": s.name,
                 "code": s.code,
+                "short_name": s.short_name,
+                "subject_type": s.subject_type,
                 "description": s.description,
                 "color": s.color,
                 "instructor": s.instructor,
@@ -1931,13 +1942,15 @@ def commit_semester_import(
 
         # 3. Subjects (remap IDs & preserve fractional credits + attendance overrides)
         old_subj_to_new: Dict[int, int] = {}
-        code_to_new: Dict[str, int] = {}
+        code_to_new: Dict[str, Optional[int]] = {}
         for s in data["subjects"]:
             code_u = str(s["code"]).strip().upper()
             obj = Subject(
                 semester_id=new_sem.id,
                 name=str(s["name"]).strip(),
                 code=code_u,
+                short_name=s.get("short_name"),
+                subject_type=s.get("subject_type", "theory"),
                 description=s.get("description"),
                 color=s.get("color", "#6366F1"),
                 instructor=s.get("instructor"),
@@ -1950,12 +1963,14 @@ def commit_semester_import(
             db.flush()
             if s.get("id") is not None:
                 old_subj_to_new[int(s["id"])] = obj.id
-            code_to_new[code_u] = obj.id
+            code_to_new[code_u] = None if code_u in code_to_new else obj.id
 
         def _map_subj(item: Dict[str, Any]) -> Optional[int]:
             if item.get("subject_id") is not None and int(item["subject_id"]) in old_subj_to_new:
                 return old_subj_to_new[int(item["subject_id"])]
             code = str(item.get("subject_code") or "").strip().upper()
+            if code in code_to_new and code_to_new[code] is None:
+                raise ValueError(f"Ambiguous subject code '{code}'; a subject ID is required.")
             return code_to_new.get(code) if code else None
 
         # 4. Sessions, Assignments, Exams, Attendance, Notes

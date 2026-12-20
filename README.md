@@ -7,18 +7,18 @@
   </p>
 
   <p>
-    <a href="https://github.com/samdroz/CampusOS/releases/tag/v1.2.3"><img src="https://img.shields.io/badge/release-v1.2.3-5b5ff0?style=flat-square" alt="Release v1.2.3" /></a>
+    <a href="https://github.com/samdroz/CampusOS/releases/tag/v1.2.4"><img src="https://img.shields.io/badge/release-v1.2.4-5b5ff0?style=flat-square" alt="Release v1.2.4" /></a>
     <img src="https://img.shields.io/badge/platform-Windows%2010%20%7C%2011-0f172a?style=flat-square" alt="Windows 10 and 11" />
     <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-2E7D5B?style=flat-square" alt="MIT License" /></a>
     <a href="https://github.com/samdroz/CampusOS/actions/workflows/release.yml"><img src="https://github.com/samdroz/CampusOS/actions/workflows/release.yml/badge.svg" alt="Build and Release CI" /></a>
   </p>
 
   <p>
-    <a href="https://github.com/samdroz/CampusOS/releases/download/v1.2.3/CampusOS_1.2.3_Setup.exe"><strong>Download CampusOS v1.2.3 for Windows</strong></a>
+    <a href="https://github.com/samdroz/CampusOS/releases/download/v1.2.4/CampusOS_1.2.4_Setup.exe"><strong>Download CampusOS v1.2.4 for Windows</strong></a>
     &nbsp;·&nbsp;
-    <a href="https://github.com/samdroz/CampusOS/releases/tag/v1.2.3">Release Notes (v1.2.3)</a>
+    <a href="https://github.com/samdroz/CampusOS/releases/tag/v1.2.4">Release Notes (v1.2.4)</a>
     &nbsp;·&nbsp;
-    <a href="https://github.com/samdroz/CampusOS/releases/download/v1.2.3/CampusOS_1.2.3_Setup.exe.sha256">SHA-256 Checksum</a>
+    <a href="https://github.com/samdroz/CampusOS/releases/download/v1.2.4/CampusOS_1.2.4_Setup.exe.sha256">SHA-256 Checksum</a>
   </p>
   <p><sub>Windows 10 &amp; 11 (64-bit) · Free &amp; Open Source · No Account Required · 100% Offline</sub></p>
 </div>
@@ -104,18 +104,18 @@ CampusOS replaces scattered spreadsheets, notes, and single-term trackers with o
   </table>
 </details>
 
-## What's New in v1.2.0
+## What's New in v1.2.4
 
-**A More Personal Academic Workspace** introduces a complete Warm Paper & Deep Slate visual redesign with simplified 5-category navigation, built-in and customisable profile avatars, desktop-friendly DatePicker/TimePicker controls with custom context menus, **fully customisable semester/day-specific period schedules**, a **fully customisable internal assessment system**, and a token-driven **motion system** with Reduced Motion support.
+**Subject Management Update** fixes editing directly from Classes → Subjects, adds persistent sorting by name, course code or credits, and supports one theory and one lab subject sharing a course code in each semester. Existing records are preserved by schema migration 010.
 
 See [RELEASE_NOTES.md](RELEASE_NOTES.md) and [CHANGELOG.md](CHANGELOG.md) for the complete list of changes.
 
 ## Installation, Upgrade & Privacy
 
-1. **Download:** Grab [`CampusOS_1.2.3_Setup.exe`](https://github.com/samdroz/CampusOS/releases/download/v1.2.3/CampusOS_1.2.3_Setup.exe) and its [`.sha256` checksum](https://github.com/samdroz/CampusOS/releases/download/v1.2.3/CampusOS_1.2.3_Setup.exe.sha256) from the [v1.2.3 release](https://github.com/samdroz/CampusOS/releases/tag/v1.2.3).
-2. **Verify (Recommended):** Because the installer is not commercially code-signed, Windows SmartScreen may ask for confirmation. Verify the downloaded file hash before running (`17ad87cdb80ce8d805046229e6543a1b3faf8c5cfd83ea9134bd13b81e106c19`):
+1. **Download:** Grab [`CampusOS_1.2.4_Setup.exe`](https://github.com/samdroz/CampusOS/releases/download/v1.2.4/CampusOS_1.2.4_Setup.exe) and its [`.sha256` checksum](https://github.com/samdroz/CampusOS/releases/download/v1.2.4/CampusOS_1.2.4_Setup.exe.sha256) from the [v1.2.4 release](https://github.com/samdroz/CampusOS/releases/tag/v1.2.4).
+2. **Verify (Recommended):** Because the installer is not commercially code-signed, Windows SmartScreen may ask for confirmation. Compare the downloaded file hash with the release's .sha256 file before running:
    ```powershell
-   Get-FileHash .\CampusOS_1.2.3_Setup.exe -Algorithm SHA256
+   Get-FileHash .\CampusOS_1.2.4_Setup.exe -Algorithm SHA256
    ```
 3. **Install or Upgrade:** Run the installer. Existing installations from v1.0.1 and v1.1.0 automatically preserve `%APPDATA%\CampusOS\campusos.db`, create a verified pre-migration SQLite backup, and upgrade your schema safely.
 4. **Offline & Private:** No telemetry, no cloud sync, no AI/LLMs, and no accounts. All data stays on your device in `%APPDATA%\CampusOS\campusos.db`.

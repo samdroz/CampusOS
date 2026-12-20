@@ -186,8 +186,8 @@ describe('Independent Settings Sections', () => {
     expect(screen.queryByText('Save Profile Changes')).toBeNull();
 
     fireEvent.click(screen.getByRole('tab', { name: /About CampusOS/i }));
-    expect(screen.getByText(/Design & Experience Update/i)).toBeTruthy();
-    expect(screen.getByText(/Schema v7/i)).toBeTruthy();
+    expect(screen.getByText(/Subject Management Update/i)).toBeTruthy();
+    expect(screen.getByText(/Schema v10/i)).toBeTruthy();
     expect(screen.getByText(/Offline-First & Local Data Privacy/i)).toBeTruthy();
     expect(screen.queryByText('Warm paper default for daytime study')).toBeNull();
 

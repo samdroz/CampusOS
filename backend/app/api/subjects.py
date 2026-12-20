@@ -1,5 +1,6 @@
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.orm import Session
+from sqlalchemy.exc import IntegrityError
 from typing import List, Optional
 from backend.app.core.database import get_db
 from backend.app.core.security import verify_csrf_protection
@@ -38,13 +39,13 @@ def create_subject(data: SubjectCreate, db: Session = Depends(get_db)):
     code_upper = data.code.strip().upper()
     existing = (
         db.query(Subject)
-        .filter(Subject.semester_id == sem.id, Subject.code == code_upper)
+        .filter(Subject.semester_id == sem.id, Subject.code == code_upper, Subject.subject_type == data.subject_type)
         .first()
     )
     if existing:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
-            detail=f"Subject code '{code_upper}' already exists in {sem.name}.",
+            detail=f"{data.subject_type.title()} subject code '{code_upper}' already exists in {sem.name}.",
         )
     subject = Subject(
         semester_id=sem.id,
@@ -61,7 +62,11 @@ def create_subject(data: SubjectCreate, db: Session = Depends(get_db)):
         attendance_target_override=data.attendance_target_override,
     )
     db.add(subject)
-    db.commit()
+    try:
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(status_code=409, detail="A subject with this code and type already exists in this semester.")
     db.refresh(subject)
     return subject
 
@@ -92,13 +97,15 @@ def update_subject(subject_id: int, data: SubjectUpdate, db: Session = Depends(g
 
     ensure_subject_writable(db, subject)
 
-    if data.code is not None:
-        code_upper = data.code.strip().upper()
+    if data.code is not None or data.subject_type is not None:
+        code_upper = data.code.strip().upper() if data.code is not None else subject.code
+        subject_type = data.subject_type or subject.subject_type
         existing = (
             db.query(Subject)
             .filter(
                 Subject.semester_id == subject.semester_id,
                 Subject.code == code_upper,
+                Subject.subject_type == subject_type,
                 Subject.id != subject_id,
             )
             .first()
@@ -106,7 +113,7 @@ def update_subject(subject_id: int, data: SubjectUpdate, db: Session = Depends(g
         if existing:
             raise HTTPException(
                 status_code=status.HTTP_409_CONFLICT,
-                detail=f"Subject code '{code_upper}' already belongs to another subject in this semester.",
+                detail=f"{subject_type.title()} subject code '{code_upper}' already belongs to another subject in this semester.",
             )
         subject.code = code_upper
 
@@ -120,7 +127,7 @@ def update_subject(subject_id: int, data: SubjectUpdate, db: Session = Depends(g
         subject.description = data.description
     if data.color is not None:
         subject.color = data.color
-    if data.instructor is not None:
+    if "instructor" in data.model_fields_set:
         subject.instructor = data.instructor
     if data.credits is not None:
         subject.credits = data.credits
@@ -130,10 +137,12 @@ def update_subject(subject_id: int, data: SubjectUpdate, db: Session = Depends(g
         subject.rule_override_json = data.rule_override.model_dump_json() if data.rule_override else None
     if "attendance_target_override" in data.model_fields_set:
         subject.attendance_target_override = data.attendance_target_override
-    if "attendance_target_override" in data.model_fields_set:
-        subject.attendance_target_override = data.attendance_target_override
 
-    db.commit()
+    try:
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(status_code=409, detail="A subject with this code and type already exists in this semester.")
     db.refresh(subject)
     return subject
 

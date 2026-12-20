@@ -179,7 +179,7 @@ class Subject(Base):
     updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow, nullable=False)
 
     __table_args__ = (
-        UniqueConstraint("semester_id", "code", name="uq_subject_semester_code"),
+        UniqueConstraint("semester_id", "code", "subject_type", name="uq_subject_semester_code_type"),
     )
 
     semester = relationship("Semester", back_populates="subjects")

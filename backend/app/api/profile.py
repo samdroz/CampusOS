@@ -335,7 +335,7 @@ def complete_onboarding(payload: OnboardingPayload, db: Session = Depends(get_db
             code_upper = s.code.strip().upper()
             existing = (
                 db.query(Subject)
-                .filter(Subject.semester_id == target_sem.id, Subject.code == code_upper)
+                .filter(Subject.semester_id == target_sem.id, Subject.code == code_upper, Subject.subject_type == "theory")
                 .first()
             )
             if not existing:

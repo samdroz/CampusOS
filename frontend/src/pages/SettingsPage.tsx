@@ -1246,18 +1246,18 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                     </div>
                   </div>
                   <span className="text-xs font-mono px-2.5 py-0.5 rounded-full bg-accent-subtle text-accent-text border border-accent/20">
-                    v1.2.2
+                    v1.2.4
                   </span>
                 </div>
 
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
                   <div className="p-3 rounded-lg bg-surface-elevated border border-border-subtle">
                     <span className="text-txt-secondary block">Release</span>
-                    <span className="text-txt-primary font-medium mt-0.5 block">Design &amp; Experience Update</span>
+                    <span className="text-txt-primary font-medium mt-0.5 block">Subject Management Update</span>
                   </div>
                   <div className="p-3 rounded-lg bg-surface-elevated border border-border-subtle">
                     <span className="text-txt-secondary block">Storage Engine</span>
-                    <span className="text-txt-primary font-medium mt-0.5 block">Local SQLite (Schema v7)</span>
+                    <span className="text-txt-primary font-medium mt-0.5 block">Local SQLite (Schema v10)</span>
                   </div>
                   <div className="p-3 rounded-lg bg-surface-elevated border border-border-subtle">
                     <span className="text-txt-secondary block">Privacy &amp; Network</span>

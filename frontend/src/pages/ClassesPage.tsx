@@ -91,6 +91,16 @@ interface ClassesPageProps {
 }
 
 const WEEKDAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+const SUBJECT_SORT_OPTIONS = [
+  ['name-asc', 'Name (A–Z)'],
+  ['name-desc', 'Name (Z–A)'],
+  ['code-asc', 'Code (A–Z)'],
+  ['code-desc', 'Code (Z–A)'],
+  ['credits-asc', 'Credits (low to high)'],
+  ['credits-desc', 'Credits (high to low)'],
+] as const;
+type SubjectSort = typeof SUBJECT_SORT_OPTIONS[number][0];
+
 const SUBJECT_COLORS = ['#2F3A8F', '#2E7D5B', '#B45309', '#C2410C', '#0F766E', '#6D28D9'];
 
 function toLocalIso(d: Date): string {
@@ -184,6 +194,30 @@ export const ClassesPage: React.FC<ClassesPageProps> = ({
       },
     [semesterSchedule, viewedSemester?.id, periodTimings]
   );
+
+  const [subjectSort, setSubjectSort] = useState<SubjectSort>(() => {
+    try {
+      const saved = localStorage.getItem('campusos_subject_sort');
+      if (SUBJECT_SORT_OPTIONS.some(([value]) => value === saved)) return saved as SubjectSort;
+    } catch { /* Storage unavailable */ }
+    return 'name-asc';
+  });
+  useEffect(() => {
+    try { localStorage.setItem('campusos_subject_sort', subjectSort); } catch { /* Storage unavailable */ }
+  }, [subjectSort]);
+  const sortedSubjects = useMemo(() => {
+    const compareText = (a: string, b: string) =>
+      a.localeCompare(b, undefined, { numeric: true, sensitivity: 'base' });
+    const direction = subjectSort.endsWith('-desc') ? -1 : 1;
+    return [...subjects].sort((a, b) => {
+      const comparison = subjectSort.startsWith('credits')
+        ? a.credits - b.credits
+        : subjectSort.startsWith('code')
+          ? compareText(a.code, b.code)
+          : compareText(a.name, b.name);
+      return direction * comparison || compareText(a.name, b.name) || a.id - b.id;
+    });
+  }, [subjects, subjectSort]);
 
   // Subject Drawer & Delete Confirm
   const [subjectDrawerOpen, setSubjectDrawerOpen] = useState(false);
@@ -446,7 +480,7 @@ export const ClassesPage: React.FC<ClassesPageProps> = ({
         short_name: subjectForm.short_name.trim() || null,
         subject_type: subjectForm.subject_type,
         instructor: subjectForm.instructor.trim() || null,
-        credits: parseFloat(subjectForm.credits) || 3,
+        credits: Number(subjectForm.credits),
         color: subjectForm.color,
       };
       if (editingSubject) {
@@ -496,6 +530,129 @@ export const ClassesPage: React.FC<ClassesPageProps> = ({
     });
   }, [calendarFeed, selectedDayIso]);
 
+  const subjectDrawer = (
+    <Drawer
+      isOpen={subjectDrawerOpen}
+      onClose={() => setSubjectDrawerOpen(false)}
+      title={editingSubject ? 'Edit subject' : 'Add subject'}
+      footer={
+        <>
+          <Button variant="secondary" size="compact" onClick={() => setSubjectDrawerOpen(false)}>
+            Cancel
+          </Button>
+          <Button type="submit" form="subject-form" size="compact" disabled={savingSubject}>
+            {savingSubject ? 'Saving...' : 'Save subject'}
+          </Button>
+        </>
+      }
+    >
+      <form id="subject-form" onSubmit={handleSaveSubject} className="space-y-4">
+        <div>
+          <label htmlFor="subject-name" className="block text-[13px] font-semibold text-[var(--ink-2)] mb-1.5">
+            Subject name
+          </label>
+          <input id="subject-name"
+            type="text"
+            required
+            value={subjectForm.name}
+            onChange={(e) => setSubjectForm({ ...subjectForm, name: e.target.value })}
+            placeholder="e.g. Operating Systems"
+            className="w-full px-3.5 text-[14px] app-input"
+          />
+        </div>
+        <div className="grid grid-cols-2 gap-3">
+          <div>
+            <label htmlFor="subject-code" className="block text-[13px] font-semibold text-[var(--ink-2)] mb-1.5">
+              Course code
+            </label>
+            <input id="subject-code"
+              type="text"
+              required
+              value={subjectForm.code}
+              onChange={(e) => setSubjectForm({ ...subjectForm, code: e.target.value })}
+              placeholder="e.g. CS501"
+              className="w-full px-3.5 text-[14px] app-input"
+            />
+          </div>
+          <div>
+            <label htmlFor="subject-short-name" className="block text-[13px] font-semibold text-[var(--ink-2)] mb-1.5">
+              Short name
+            </label>
+            <input id="subject-short-name"
+              type="text"
+              value={subjectForm.short_name}
+              onChange={(e) => setSubjectForm({ ...subjectForm, short_name: e.target.value })}
+              placeholder="e.g. OS"
+              className="w-full px-3.5 text-[14px] app-input"
+            />
+          </div>
+        </div>
+        <div className="grid grid-cols-2 gap-3">
+          <div>
+            <label htmlFor="subject-credits" className="block text-[13px] font-semibold text-[var(--ink-2)] mb-1.5">
+              Credits
+            </label>
+            <input id="subject-credits"
+              type="number"
+              step="0.001"
+              min="0"
+              max="30"
+              required
+              value={subjectForm.credits}
+              onChange={(e) => setSubjectForm({ ...subjectForm, credits: e.target.value })}
+              className="w-full px-3.5 text-[14px] app-input"
+            />
+          </div>
+          <div>
+            <label htmlFor="subject-type" className="block text-[13px] font-semibold text-[var(--ink-2)] mb-1.5">
+              Type
+            </label>
+            <select id="subject-type"
+              value={subjectForm.subject_type}
+              onChange={(e) => setSubjectForm({ ...subjectForm, subject_type: e.target.value })}
+              className="w-full px-3.5 text-[14px] app-input"
+            >
+              <option value="theory">Theory</option>
+              <option value="lab">Lab</option>
+            </select>
+          </div>
+        </div>
+        <p className="text-[12px] text-[var(--muted)]">A course code can be shared by one theory subject and one lab.</p>
+        <div>
+          <label htmlFor="subject-faculty" className="block text-[13px] font-semibold text-[var(--ink-2)] mb-1.5">
+            Faculty
+          </label>
+          <input id="subject-faculty"
+            type="text"
+            value={subjectForm.instructor}
+            onChange={(e) => setSubjectForm({ ...subjectForm, instructor: e.target.value })}
+            placeholder="e.g. Dr. Elena Vance"
+            className="w-full px-3.5 text-[14px] app-input"
+          />
+        </div>
+        <div>
+          <label className="block text-[13px] font-semibold text-[var(--ink-2)] mb-1.5">
+            Subject colour
+          </label>
+          <div className="flex items-center gap-2">
+            {SUBJECT_COLORS.map((c) => (
+              <button
+                key={c}
+                type="button"
+                onClick={() => setSubjectForm({ ...subjectForm, color: c })}
+                aria-label={`Select colour ${c}`}
+                className={`w-8 h-8 rounded-full border-2 transition-transform ${
+                  subjectForm.color === c ? 'border-[var(--ink)] scale-110' : 'border-transparent'
+                }`}
+                style={{ backgroundColor: c }}
+              />
+            ))}
+          </div>
+        </div>
+      </form>
+    </Drawer>
+  );
+
   // Subject Detail view
   const detailSubject = selectedSubjectId ? subjects.find((s) => s.id === selectedSubjectId) || null : null;
   if (detailSubject) {
@@ -531,7 +688,7 @@ export const ClassesPage: React.FC<ClassesPageProps> = ({
         </div>
 
         <HeroCard
-          eyebrow={`${detailSubject.code} · ${detailSubject.credits} credits`}
+          eyebrow={`${detailSubject.code} · ${detailSubject.subject_type === 'lab' ? 'Lab' : 'Theory'} · ${detailSubject.credits} credits`}
           headline={detailSubject.name}
           supporting={detailSubject.instructor ? `Faculty: ${detailSubject.instructor}` : 'No faculty assigned'}
         >
@@ -706,6 +863,7 @@ export const ClassesPage: React.FC<ClassesPageProps> = ({
           </div>
         )}
 
+        {subjectDrawer}
         <ConfirmModal
           isOpen={deleteSubjectTarget !== null}
           title="Delete Subject"
@@ -746,11 +904,23 @@ export const ClassesPage: React.FC<ClassesPageProps> = ({
             <span>Period timings</span>
           </Button>
         )}
-        {activeTab === 'subjects' && !isReadOnly && (
-          <Button variant="primary" size="compact" onClick={openCreateSubject}>
-            <Plus className="w-4 h-4" />
-            <span>Add subject</span>
-          </Button>
+        {activeTab === 'subjects' && (
+          <div className="flex flex-wrap items-center gap-2">
+            <label htmlFor="subject-sort" className="text-[13px] text-[var(--ink-2)]">Sort by</label>
+            <select id="subject-sort" value={subjectSort}
+              onChange={(e) => setSubjectSort(e.target.value as SubjectSort)}
+              className="app-input px-3 text-[13px]">
+              {SUBJECT_SORT_OPTIONS.map(([value, label]) => (
+                <option key={value} value={value}>{label}</option>
+              ))}
+            </select>
+            {!isReadOnly && (
+              <Button variant="primary" size="compact" onClick={openCreateSubject}>
+                <Plus className="w-4 h-4" />
+                <span>Add subject</span>
+              </Button>
+            )}
+          </div>
         )}
       </div>
 
@@ -1258,7 +1428,7 @@ export const ClassesPage: React.FC<ClassesPageProps> = ({
             </Card>
           ) : (
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
-              {subjects.map((subj) => {
+              {sortedSubjects.map((subj) => {
                 const att = attendanceSummary?.subjects.find((a) => a.subject_id === subj.id);
                 const marks = internalBreakdowns.find((b) => b.subject_id === subj.id);
 
@@ -1272,7 +1442,7 @@ export const ClassesPage: React.FC<ClassesPageProps> = ({
                     <div>
                       <div className="flex items-center justify-between gap-2 mb-2">
                         <Chip variant="neutral" dotColor={subj.color}>
-                          {subj.code}
+                          {subj.code} · {subj.subject_type === 'lab' ? 'Lab' : 'Theory'}
                         </Chip>
                         <Chip variant="neutral">{subj.credits} cr</Chip>
                       </div>
@@ -1472,125 +1642,7 @@ export const ClassesPage: React.FC<ClassesPageProps> = ({
         />
       </Drawer>
 
-      {/* Subject Drawer */}
-      <Drawer
-        isOpen={subjectDrawerOpen}
-        onClose={() => setSubjectDrawerOpen(false)}
-        title={editingSubject ? 'Edit subject' : 'Add subject'}
-        footer={
-          <>
-            <Button variant="secondary" size="compact" onClick={() => setSubjectDrawerOpen(false)}>
-              Cancel
-            </Button>
-            <Button type="submit" form="subject-form" size="compact" disabled={savingSubject}>
-              {savingSubject ? 'Saving...' : 'Save subject'}
-            </Button>
-          </>
-        }
-      >
-        <form id="subject-form" onSubmit={handleSaveSubject} className="space-y-4">
-          <div>
-            <label className="block text-[13px] font-semibold text-[var(--ink-2)] mb-1.5">
-              Subject name
-            </label>
-            <input
-              type="text"
-              required
-              value={subjectForm.name}
-              onChange={(e) => setSubjectForm({ ...subjectForm, name: e.target.value })}
-              placeholder="e.g. Operating Systems"
-              className="w-full px-3.5 text-[14px] app-input"
-            />
-          </div>
-          <div className="grid grid-cols-2 gap-3">
-            <div>
-              <label className="block text-[13px] font-semibold text-[var(--ink-2)] mb-1.5">
-                Course code
-              </label>
-              <input
-                type="text"
-                required
-                value={subjectForm.code}
-                onChange={(e) => setSubjectForm({ ...subjectForm, code: e.target.value })}
-                placeholder="e.g. CS501"
-                className="w-full px-3.5 text-[14px] app-input"
-              />
-            </div>
-            <div>
-              <label className="block text-[13px] font-semibold text-[var(--ink-2)] mb-1.5">
-                Short name
-              </label>
-              <input
-                type="text"
-                value={subjectForm.short_name}
-                onChange={(e) => setSubjectForm({ ...subjectForm, short_name: e.target.value })}
-                placeholder="e.g. OS"
-                className="w-full px-3.5 text-[14px] app-input"
-              />
-            </div>
-          </div>
-          <div className="grid grid-cols-2 gap-3">
-            <div>
-              <label className="block text-[13px] font-semibold text-[var(--ink-2)] mb-1.5">
-                Credits
-              </label>
-              <input
-                type="number"
-                step="0.5"
-                min="0"
-                max="20"
-                value={subjectForm.credits}
-                onChange={(e) => setSubjectForm({ ...subjectForm, credits: e.target.value })}
-                className="w-full px-3.5 text-[14px] app-input"
-              />
-            </div>
-            <div>
-              <label className="block text-[13px] font-semibold text-[var(--ink-2)] mb-1.5">
-                Type
-              </label>
-              <select
-                value={subjectForm.subject_type}
-                onChange={(e) => setSubjectForm({ ...subjectForm, subject_type: e.target.value })}
-                className="w-full px-3.5 text-[14px] app-input"
-              >
-                <option value="theory">Theory</option>
-                <option value="lab">Lab</option>
-              </select>
-            </div>
-          </div>
-          <div>
-            <label className="block text-[13px] font-semibold text-[var(--ink-2)] mb-1.5">
-              Faculty
-            </label>
-            <input
-              type="text"
-              value={subjectForm.instructor}
-              onChange={(e) => setSubjectForm({ ...subjectForm, instructor: e.target.value })}
-              placeholder="e.g. Dr. Elena Vance"
-              className="w-full px-3.5 text-[14px] app-input"
-            />
-          </div>
-          <div>
-            <label className="block text-[13px] font-semibold text-[var(--ink-2)] mb-1.5">
-              Subject colour
-            </label>
-            <div className="flex items-center gap-2">
-              {SUBJECT_COLORS.map((c) => (
-                <button
-                  key={c}
-                  type="button"
-                  onClick={() => setSubjectForm({ ...subjectForm, color: c })}
-                  aria-label={`Select colour ${c}`}
-                  className={`w-8 h-8 rounded-full border-2 transition-transform ${
-                    subjectForm.color === c ? 'border-[var(--ink)] scale-110' : 'border-transparent'
-                  }`}
-                  style={{ backgroundColor: c }}
-                />
-              ))}
-            </div>
-          </div>
-        </form>
-      </Drawer>
+      {subjectDrawer}
 
       {/* Custom CampusOS Calendar Event Context Menu */}
       {contextMenu && (
